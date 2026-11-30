@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { sseService } from '@/services/sse-service';
-import { TradeSignal } from '@/hooks/useTradeDataManager';
+import type { TradeSignal } from '@/hooks/useTradeDataManager';
+import { mergeTradeSignals } from '@/utils/mergeTradeSignals';
 
 interface SSEData {
     allTrades: TradeSignal[];
@@ -36,14 +37,7 @@ export function SSEProvider({ children }: { children: ReactNode }) {
                 return;
             }
 
-            const sorted = [...trades].sort((a, b) => {
-                const timeA = new Date(a.file_timestamp || a.created_at || 0).getTime();
-                const timeB = new Date(b.file_timestamp || b.created_at || 0).getTime();
-                return timeB - timeA;
-            });
-
-            // console.log('[🌍 PROVIDER] Stored', sorted.length, 'trades in global state (no limit)');
-            
+            const sorted = mergeTradeSignals(trades);
             setData(prev => ({ ...prev, allTrades: sorted }));
         };
 
@@ -73,20 +67,7 @@ export function SSEProvider({ children }: { children: ReactNode }) {
                     shuffledIncoming.push(...byAsset[key]);
                 }
                 
-                const merged = [...shuffledIncoming, ...prev.allTrades];
-                
-                const unique = merged.filter((trade, index, self) => 
-                    index === self.findIndex(t => t.id === trade.id)
-                );
-
-                const sorted = unique.sort((a, b) => {
-                    const timeA = new Date(a.file_timestamp || a.created_at || 0).getTime();
-                    const timeB = new Date(b.file_timestamp || b.created_at || 0).getTime();
-                    return timeB - timeA;
-                });
-
-                // console.log('[🌍 PROVIDER] Updated global state:', sorted.length, 'trades (no limit)');
-                
+                const sorted = mergeTradeSignals(shuffledIncoming, prev.allTrades);
                 return { ...prev, allTrades: sorted };
             });
         };

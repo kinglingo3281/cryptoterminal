@@ -51,3 +51,7 @@ Those mechanisms were intentional operational design, not evidence of a known te
 | strategies | limited or omitted | proprietary logic and performance history |
 | infrastructure | deployment examples | private environment and operational configuration |
 | Git history | clean public export | original multi-year development history |
+
+### Shared signal stream boundary
+
+The SSE connection distributes shared cached analytical data; it does not establish wallet authorization. Browser-derived signing material is a casual-access deterrent, not a confidential credential. Server capacity and ingestion authentication are enforced separately. The global provider preserves its existing history scope and randomized asset ordering for tied incoming batches, but now deduplicates with a map before timestamp sorting. The local hook retains its existing 100-record limit. Reconnect scheduling allows at most one pending retry and cancels it on close.

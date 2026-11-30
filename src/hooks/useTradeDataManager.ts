@@ -1,6 +1,7 @@
 // Trade Data Manager - React hook for managing live signal data
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { sseService } from '@/services/sse-service';
+import { mergeTradeSignals } from '@/utils/mergeTradeSignals';
 
 export interface TradeSignal {
     id: string;
@@ -48,23 +49,7 @@ export function useTradeDataManager() {
         console.log('[📥 HOOK] Received', data.trades.length, 'new trades');
 
         setState(prev => {
-            // Merge new trades with existing allTrades
-            const merged = [...data.trades, ...prev.allTrades];
-            
-            // Deduplicate by ID (keep newest)
-            const uniqueTrades = merged.filter((trade, index, self) => 
-                index === self.findIndex(t => t.id === trade.id)
-            );
-
-            // Sort by timestamp (newest first)
-            const sorted = uniqueTrades.sort((a, b) => {
-                const timeA = new Date(a.file_timestamp || a.created_at || 0).getTime();
-                const timeB = new Date(b.file_timestamp || b.created_at || 0).getTime();
-                return timeB - timeA;
-            });
-
-            // Limit to 100 newest trades
-            const limited = sorted.slice(0, 100);
+            const limited = mergeTradeSignals(data.trades, prev.allTrades, 100);
 
             console.log('[📥 HOOK] After merge/dedupe/limit:', limited.length, 'trades (added', data.trades.length, 'new)');
 
@@ -83,15 +68,8 @@ export function useTradeDataManager() {
             return;
         }
 
-        // Sort by timestamp (newest first) and limit to 100
-        const sorted = [...trades].sort((a, b) => {
-            const timeA = new Date(a.file_timestamp || a.created_at || 0).getTime();
-            const timeB = new Date(b.file_timestamp || b.created_at || 0).getTime();
-            return timeB - timeA;
-        });
+        const limited = mergeTradeSignals(trades, [], 100);
 
-        const limited = sorted.slice(0, 100);
-        
         console.log('[📥 HOOK] Received', trades.length, 'historical trades, limited to', limited.length);
         
         setState(prev => ({

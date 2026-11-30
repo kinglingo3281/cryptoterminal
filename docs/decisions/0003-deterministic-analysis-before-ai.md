@@ -23,3 +23,5 @@ The deterministic layer requires more explicit engineering and maintenance. It c
 ## Operational consequences
 
 Tests should use fixed fixtures for indicators, scoring, schemas, and malformed exchange responses. AI output should be validated against the structured contract before delivery or action.
+
+The public analytics pipeline uses deterministic calculations for fixed inputs, but its scoring coefficients are heuristic rather than calibrated probabilities. Historical evaluation is needed before drawing conclusions about strategy performance.

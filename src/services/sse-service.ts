@@ -52,6 +52,8 @@ class SSEService {
     private reconnectAttempts: number = 0;
     private maxReconnectAttempts: number = 5;
     private reconnectDelay: number = 5000;
+    private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    private connectionGeneration = 0;
     private listeners: Map<SSEEventType, SSECallback[]> = new Map();
     private connectionState: 'disconnected' | 'connecting' | 'connected' | 'error' = 'disconnected';
     private rateLimited: boolean = false;
@@ -78,8 +80,9 @@ class SSEService {
         
         try {
             log('[🔌 SSE] Setting state to connecting...');
-            this.setConnectionState('connecting');
             await this.closeConnection();
+            const generation = this.connectionGeneration;
+            this.setConnectionState('connecting');
             
             // Reset security flags
             this.rateLimited = false;
@@ -89,6 +92,7 @@ class SSEService {
             log('[🔑 SSE] Generating authentication parameters...');
             // Generate authentication parameters
             const authParams = await styleManager.buildStyleConfig();
+            if (generation !== this.connectionGeneration) return;
             this.clientId = authParams.clientId;
             log('[🔑 SSE] Auth params generated:', { clientId: this.clientId });
             
@@ -327,6 +331,7 @@ class SSEService {
      * Schedule reconnection attempt with security-aware delays
      */
     private scheduleReconnect(isSecurityError: boolean = false): void {
+        if (this.reconnectTimer !== null) return;
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
             logError('Max reconnection attempts reached');
             this.emit('error', { message: 'Connection failed after multiple attempts' });
@@ -342,7 +347,8 @@ class SSEService {
         
         const delay = baseDelay * Math.pow(2, this.reconnectAttempts - 1);
         
-        setTimeout(() => {
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
             if (this.connectionState !== 'connected') {
                 this.connect();
             }
@@ -353,6 +359,11 @@ class SSEService {
      * Close SSE connection
      */
     async closeConnection(): Promise<void> {
+        this.connectionGeneration++;
+        if (this.reconnectTimer !== null) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
         if (this.eventSource) {
             this.eventSource.close();
             this.eventSource = null;
