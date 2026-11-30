@@ -13,6 +13,9 @@ export interface TradeSignal {
     confidence: number;
     reward_risk?: number;
     signal_type?: string;
+    strategy?: 'liquidation_continuation' | 'liquidation_reversal';
+    entry_mode?: 'passive_limit' | 'breakout_candidate';
+    liquidation_side?: 'long' | 'short';
     file_timestamp?: string;
     created_at?: string;
     timestamp?: string;

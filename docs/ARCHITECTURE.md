@@ -57,3 +57,7 @@ Those mechanisms were intentional operational design, not evidence of a known te
 The SSE connection distributes shared cached analytical data; it does not establish wallet authorization. Browser-derived signing material is a casual-access deterrent, not a confidential credential. Server capacity and ingestion authentication are enforced separately. The global provider preserves its existing history scope and randomized asset ordering for tied incoming batches, but now deduplicates with a map before timestamp sorting. The local hook retains its existing 100-record limit. Reconnect scheduling allows at most one pending retry and cancels it on close.
 
 The shared stream can run in explicit public mode behind request and connection limits. Optional legacy HMAC compatibility uses public build configuration rather than hardcoded obfuscation. Neither mode grants account access. The server assigns IDs in public mode, and reconnects obtain a fresh URL instead of reusing expired signed parameters.
+
+### Execution contract
+
+The current automated order path remains passive GTC only. Candidate entry mode is forwarded from the shared analytical pipeline; explicitly labeled breakout and analysis-only records are not submitted through this path. Final validation requires a fresh market price, finite positive entry/stop/take-profit prices and correct direction geometry. Market-data errors fail closed rather than bypassing the final safety check. Breakout execution would require a separately reviewed order mechanism and is not enabled here.

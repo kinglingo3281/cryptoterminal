@@ -7,6 +7,7 @@ import { useAutomationStore } from '@/store/useAutomationStore'
 import { parsePositionSize } from '@/utils/positionSizeParser'
 import { sseService } from '@/services/sse-service'
 import { toast } from 'sonner'
+import { validatePassiveCandidate } from '../utils/validatePassiveCandidate'
 
 interface TradeSignal {
     id: string
@@ -18,6 +19,8 @@ interface TradeSignal {
     current_price?: number
     confidence?: number
     signal_type?: string
+    strategy?: 'liquidation_continuation' | 'liquidation_reversal'
+    entry_mode?: 'passive_limit' | 'breakout_candidate'
     file_timestamp?: string
     created_at?: string
 }
@@ -995,84 +998,12 @@ class AutoTradeBotServiceClass {
      */
     private async validatePreOrder(signal: TradeSignal): Promise<{ valid: boolean; reason?: string }> {
         try {
-            // Fetch fresh market price - allMids is keyed by asset NAME not index
             const allMids = await this.infoClient.allMids()
-            
-            // Direct lookup by asset name (matches old codebase)
-            const currentPrice = parseFloat((allMids as any)[signal.asset] || '0')
-            
-            if (!currentPrice || currentPrice <= 0) {
-                return { valid: false, reason: `No market price for ${signal.asset}` }
-            }
-            
-            // Parse prices as numbers (they may come as strings from API)
-            const entryPrice = parseFloat(String(signal.entry_price)) || 0
-            const stopPrice = parseFloat(String(signal.stop_price)) || 0
-            const targetPrice = signal.target_price ? parseFloat(String(signal.target_price)) || 0 : 0
-            
-            // Validate prices are not 0/invalid (matches old codebase)
-            if (!entryPrice || entryPrice <= 0 || isNaN(entryPrice)) {
-                return { valid: false, reason: `Invalid entry price: ${signal.entry_price}` }
-            }
-            if (!stopPrice || stopPrice <= 0 || isNaN(stopPrice)) {
-                return { valid: false, reason: `Invalid stop price: ${signal.stop_price}` }
-            }
-            if (signal.target_price && (targetPrice <= 0 || isNaN(targetPrice))) {
-                return { valid: false, reason: `Invalid target price: ${signal.target_price}` }
-            }
-            
-            const ENTRY_SAFETY_BUFFER = 0.1   // 0.1% min distance from current price
-            const SL_SAFETY_BUFFER = 0.15     // 0.15% min SL distance from entry
-            
-            if (signal.direction === 'long') {
-                // LONG: Entry must be BELOW current price (limit buy)
-                if (entryPrice >= currentPrice) {
-                    return { valid: false, reason: `LONG entry $${entryPrice.toFixed(6)} >= market $${currentPrice.toFixed(6)} - would instant fill` }
-                }
-                const distBelowMarket = ((currentPrice - entryPrice) / currentPrice) * 100
-                if (distBelowMarket < ENTRY_SAFETY_BUFFER) {
-                    return { valid: false, reason: `LONG entry only ${distBelowMarket.toFixed(3)}% below market - too close` }
-                }
-                // SL must be BELOW entry
-                if (stopPrice >= entryPrice) {
-                    return { valid: false, reason: `LONG SL $${stopPrice} >= entry $${entryPrice}` }
-                }
-                const slDist = ((entryPrice - stopPrice) / entryPrice) * 100
-                if (slDist < SL_SAFETY_BUFFER) {
-                    return { valid: false, reason: `LONG SL only ${slDist.toFixed(3)}% from entry - too close` }
-                }
-                // TP must be ABOVE entry
-                if (targetPrice && targetPrice <= entryPrice) {
-                    return { valid: false, reason: `LONG TP $${targetPrice} <= entry $${entryPrice}` }
-                }
-            } else {
-                // SHORT: Entry must be ABOVE current price (limit sell)
-                if (entryPrice <= currentPrice) {
-                    return { valid: false, reason: `SHORT entry $${entryPrice.toFixed(6)} <= market $${currentPrice.toFixed(6)} - would instant fill` }
-                }
-                const distAboveMarket = ((entryPrice - currentPrice) / currentPrice) * 100
-                if (distAboveMarket < ENTRY_SAFETY_BUFFER) {
-                    return { valid: false, reason: `SHORT entry only ${distAboveMarket.toFixed(3)}% above market - too close` }
-                }
-                // SL must be ABOVE entry
-                if (stopPrice <= entryPrice) {
-                    return { valid: false, reason: `SHORT SL $${stopPrice} <= entry $${entryPrice}` }
-                }
-                const slDist = ((stopPrice - entryPrice) / entryPrice) * 100
-                if (slDist < SL_SAFETY_BUFFER) {
-                    return { valid: false, reason: `SHORT SL only ${slDist.toFixed(3)}% from entry - too close` }
-                }
-                // TP must be BELOW entry
-                if (targetPrice && targetPrice >= entryPrice) {
-                    return { valid: false, reason: `SHORT TP $${targetPrice} >= entry $${entryPrice}` }
-                }
-            }
-            
-            return { valid: true }
+            const currentPrice = Number((allMids as Record<string, unknown>)[signal.asset])
+            return validatePassiveCandidate(signal, currentPrice)
         } catch (error) {
-            // On error, allow the order but log warning
-            this.log(`⚠️ Pre-order validation error for ${signal.asset}: ${(error as Error).message}`, 'error')
-            return { valid: true } // Fail-safe: allow order if validation fails
+            this.log(`Pre-order validation unavailable for ${signal.asset}: ${(error as Error).message}`, 'error')
+            return { valid: false, reason: 'Could not verify a fresh market price' }
         }
     }
 
