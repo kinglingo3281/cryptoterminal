@@ -18,6 +18,7 @@ import type { ChaseSettings } from "@/types/chase"
 import type { GridConfig } from "@/types/grid"
 import type { Order } from "@/types/positions"
 import { toast } from "sonner"
+import { maximumOrderQuantity, displayOrderQuantity, orderValueAndMargin, exitPercent, priceFromExitPercent } from "@/utils/tradeFormMath"
 
 export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayName }: { selectedAsset?: string, maxLeverage?: number, displayName?: string }) {
     const uiName = displayName || selectedAsset
@@ -284,31 +285,11 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
     }, [spotPrices, selectedAsset])
 
     // Calculate max size based on balance, leverage, and price
-    const calculateMaxSize = useCallback(() => {
-        if (!currentPrice || currentPrice <= 0 || !availableBalance || availableBalance <= 0) {
-            return 0
-        }
-        // Spot buy: max tokens = quote balance / price. Spot sell: max tokens = base token balance directly.
-        if (isSpotAsset) {
-            return side === 'long' ? availableBalance / currentPrice : availableBalance
-        }
-        const marginToUse = availableBalance
-        const maxSize = (marginToUse * leverage) / currentPrice
-        return maxSize
-    }, [currentPrice, availableBalance, leverage, isSpotAsset, side])
-
-    // Get display size (converts asset to USD if needed)
-    const getDisplaySize = useCallback(() => {
-        if (!size) return ''
-        
-        if (sizeUnit === 'USD') {
-            if (!currentPrice || currentPrice <= 0) return '0.00'
-            const usdValue = parseFloat(size) * currentPrice
-            return isNaN(usdValue) ? '0.00' : usdValue.toFixed(2)
-        }
-        
-        return size  // Return asset amount
-    }, [size, sizeUnit, currentPrice])
+    const calculateMaxSize = useCallback(() =>
+        maximumOrderQuantity(currentPrice, availableBalance, leverage, isSpotAsset, side),
+        [currentPrice, availableBalance, leverage, isSpotAsset, side])
+    const getDisplaySize = useCallback(() =>
+        displayOrderQuantity(size, sizeUnit, currentPrice), [size, sizeUnit, currentPrice])
 
     // Handle size input with unit-aware conversion
     const handleSizeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -341,16 +322,9 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
 
     // Calculate order value and margin when size changes manually
     useEffect(() => {
-        const sizeNum = parseFloat(size)
-        if (!isNaN(sizeNum) && sizeNum > 0 && currentPrice > 0) {
-            const orderVal = sizeNum * currentPrice
-            setOrderValue(orderVal)
-            // Spot: margin = full order value (no leverage). Perps: margin = orderVal / leverage
-            setMarginRequired(isSpotAsset ? orderVal : orderVal / leverage)
-        } else {
-            setOrderValue(0)
-            setMarginRequired(0)
-        }
+        const {value, margin} = orderValueAndMargin(size, currentPrice, leverage, isSpotAsset)
+        setOrderValue(value)
+        setMarginRequired(margin)
     }, [size, currentPrice, leverage, isSpotAsset])
 
     // Calculate size from percent slider (only if not manually set)
@@ -375,13 +349,8 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
         const tp = parseFloat(tpPrice)
         if (isNaN(tp)) return
         
-        const isLong = side === 'long'
-        // Long: gain = (tp - current) / current * 100
-        // Short: gain = (current - tp) / current * 100
-        const gainPercent = isLong 
-            ? ((tp - currentPrice) / currentPrice) * 100
-            : ((currentPrice - tp) / currentPrice) * 100
-        
+        const gainPercent = exitPercent(tp, currentPrice, side, 'gain')
+
         setIsUpdatingTPSL(true)
         setGainValue(gainPercent.toFixed(2))
         setTimeout(() => setIsUpdatingTPSL(false), 0)
@@ -396,13 +365,8 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
         const sl = parseFloat(slPrice)
         if (isNaN(sl)) return
         
-        const isLong = side === 'long'
-        // Long: loss = (current - sl) / current * 100
-        // Short: loss = (sl - current) / current * 100
-        const lossPercent = isLong
-            ? ((currentPrice - sl) / currentPrice) * 100
-            : ((sl - currentPrice) / currentPrice) * 100
-        
+        const lossPercent = exitPercent(sl, currentPrice, side, 'loss')
+
         setIsUpdatingTPSL(true)
         setLossValue(lossPercent.toFixed(2))
         setTimeout(() => setIsUpdatingTPSL(false), 0)
@@ -425,13 +389,8 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
         const gainPercent = parseFloat(val)
         if (isNaN(gainPercent) || !currentPrice || currentPrice <= 0) return
         
-        const isLong = side === 'long'
-        // Long: tp = current * (1 + gain/100)
-        // Short: tp = current * (1 - gain/100)
-        const newTP = isLong
-            ? currentPrice * (1 + gainPercent / 100)
-            : currentPrice * (1 - gainPercent / 100)
-        
+        const newTP = priceFromExitPercent(gainPercent, currentPrice, side, 'gain')
+
         setIsUpdatingTPSL(true)
         setTpPrice(hyperliquid.formatPriceWithSigFigs(newTP))
         setTimeout(() => setIsUpdatingTPSL(false), 0)
@@ -447,13 +406,8 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
         const lossPercent = parseFloat(val)
         if (isNaN(lossPercent) || !currentPrice || currentPrice <= 0) return
         
-        const isLong = side === 'long'
-        // Long: sl = current * (1 - loss/100)
-        // Short: sl = current * (1 + loss/100)
-        const newSL = isLong
-            ? currentPrice * (1 - lossPercent / 100)
-            : currentPrice * (1 + lossPercent / 100)
-        
+        const newSL = priceFromExitPercent(lossPercent, currentPrice, side, 'loss')
+
         setIsUpdatingTPSL(true)
         setSlPrice(hyperliquid.formatPriceWithSigFigs(newSL))
         setTimeout(() => setIsUpdatingTPSL(false), 0)

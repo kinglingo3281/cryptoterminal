@@ -61,3 +61,7 @@ The shared stream can run in explicit public mode behind request and connection 
 ### Execution contract
 
 The current automated order path remains passive GTC only. Candidate entry mode is forwarded from the shared analytical pipeline; explicitly labeled breakout and analysis-only records are not submitted through this path. Final validation requires a fresh market price, finite positive entry/stop/take-profit prices and correct direction geometry. Market-data errors fail closed rather than bypassing the final safety check. Breakout execution would require a separately reviewed order mechanism and is not enabled here.
+
+### Command and order boundaries
+
+`useBotCommandListener` owns initialization and the Supabase subscription; `services/botCommands` separates execution, read queries and automation command handlers behind a typed context. The command handlers retain their previous business operations. The order clients share precision and client-order-ID generation in `utils/orderMath.ts`. The trade form delegates quantity, margin and exit-price arithmetic to `utils/tradeFormMath.ts`. Tests cover pure calculations without an exchange connection. Client order identifiers are 128-bit random values shared across both order-client paths rather than timestamp counters local to each instance.

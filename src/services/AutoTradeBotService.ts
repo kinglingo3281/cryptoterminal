@@ -8,6 +8,7 @@ import { parsePositionSize } from '@/utils/positionSizeParser'
 import { sseService } from '@/services/sse-service'
 import { toast } from 'sonner'
 import { validatePassiveCandidate } from '../utils/validatePassiveCandidate'
+import { roundPerpPrice, roundAssetQuantity, nextClientOrderId } from '../utils/orderMath'
 
 interface TradeSignal {
     id: string
@@ -74,8 +75,6 @@ class AutoTradeBotServiceClass {
     private lastMetaCacheTime: number = 0
     
     // CLOID generation for order tracking
-    private _cloidCounter: number = 0
-    private _cloidLastMs: number = 0
     
     // Polling mechanism (matches reference implementation)
     private tradingCycleInterval: NodeJS.Timeout | null = null
@@ -1781,24 +1780,7 @@ class AutoTradeBotServiceClass {
 
     // Generate unique CLOID for order tracking
     private generateCLOID(): string {
-        let now = Date.now()
-        
-        if (now !== this._cloidLastMs) {
-            this._cloidCounter = 0
-            this._cloidLastMs = now
-        } else {
-            this._cloidCounter++
-            if (this._cloidCounter > 0xFFFF) {
-                while (Date.now() === this._cloidLastMs) { /* spin */ }
-                now = Date.now()
-                this._cloidCounter = 0
-                this._cloidLastMs = now
-            }
-        }
-        
-        const timestampHex = now.toString(16)
-        const counterHex = this._cloidCounter.toString(16).padStart(4, '0')
-        return '0x' + (timestampHex + counterHex).padStart(32, '0')
+        return nextClientOrderId()
     }
     
     /**
@@ -1806,24 +1788,7 @@ class AutoTradeBotServiceClass {
      * Matches BrowserHyperliquidClient.roundToTickSize()
      */
     private roundPrice(price: number, assetMeta: any): string {
-        if (!price || price <= 0 || isNaN(price)) {
-            return '0'
-        }
-        
-        const szDecimals = assetMeta.szDecimals ?? 3
-        const maxDecimals = 6 // MAX_DECIMALS for perps
-        const priceDecimals = maxDecimals - szDecimals
-        
-        // Apply Hyperliquid's 5 significant figures rule
-        const significantFigures = 5
-        const magnitude = Math.floor(Math.log10(Math.abs(price)))
-        const maxDecimalPlaces = Math.max(0, Math.min(priceDecimals, significantFigures - magnitude - 1))
-        
-        // Round to the calculated decimal places
-        const multiplier = Math.pow(10, maxDecimalPlaces)
-        const result = Math.round(price * multiplier) / multiplier
-        
-        return result.toString()
+        return String(roundPerpPrice(price, 6 - (assetMeta?.szDecimals ?? 3)) ?? 0)
     }
     
     /**
@@ -1831,37 +1796,7 @@ class AutoTradeBotServiceClass {
      * Matches BrowserHyperliquidClient.roundToSizeDecimals() EXACTLY
      */
     private roundSize(size: number, assetMeta: any): string {
-        if (size === null || size === undefined || isNaN(size)) {
-            return '0'
-        }
-        
-        const numSize = typeof size === 'string' ? parseFloat(size) : size
-        
-        if (isNaN(numSize) || numSize <= 0) {
-            return '0'
-        }
-        
-        // Use szDecimals from asset metadata, with safe fallback (old codebase uses 5)
-        const decimals = assetMeta?.szDecimals !== undefined ? assetMeta.szDecimals : 5
-        
-        // Handle edge cases for very small or very large numbers (from old codebase)
-        if (numSize < 1e-15) {
-            return '0'
-        }
-        
-        if (numSize > 1e15) {
-            const scientific = numSize.toExponential()
-            const rounded = parseFloat(parseFloat(scientific).toFixed(decimals))
-            return rounded.toString()
-        }
-        
-        // Standard rounding for normal range numbers
-        const result = parseFloat(numSize.toFixed(decimals))
-        
-        // Remove trailing zeros by converting back to number then string
-        const finalResult = parseFloat(result.toString())
-        
-        return finalResult.toString()
+        return String(roundAssetQuantity(size, assetMeta?.szDecimals ?? 5) ?? 0)
     }
     
     /**

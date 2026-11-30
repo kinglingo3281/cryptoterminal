@@ -6,6 +6,7 @@ import * as hl from '@nktkas/hyperliquid'
 import { signL1Action } from '@nktkas/hyperliquid/signing'
 import { ethers } from 'ethers'
 import { hyperliquid } from './hyperliquid'
+import { roundPerpPrice, roundAssetQuantity, nextClientOrderId } from '../utils/orderMath'
 
 export interface OrderData {
     asset: string
@@ -39,8 +40,6 @@ export class HyperliquidOrderClient {
     private perpDexsCache: any[] | null = null
     
     // CLOID generation
-    private _cloidCounter: number = 0
-    private _cloidLastMs: number = 0
     
     // HIP-3 DEX abstraction state (one-time enable per account)
     private _dexAbstractionEnabled: boolean | null = null
@@ -1372,66 +1371,23 @@ export class HyperliquidOrderClient {
     }
 
     private roundToSizeDecimals(size: number): number | null {
-        const numSize = typeof size === 'string' ? parseFloat(size as any) : size
-        if (isNaN(numSize) || numSize <= 0) return null
-        
-        const decimals = this.assetSzDecimals !== undefined ? this.assetSzDecimals : 5
-        const result = parseFloat(numSize.toFixed(decimals))
-        return parseFloat(result.toString())
+        return roundAssetQuantity(size, this.assetSzDecimals ?? 5)
     }
 
     private roundToTickSize(price: number): number | null {
-        const numPrice = typeof price === 'string' ? parseFloat(price as any) : price
-        if (isNaN(numPrice) || numPrice <= 0) return null
-        
-        const maxDecimals = 6
-        const priceDecimals = this.assetSzDecimals !== undefined 
-            ? maxDecimals - this.assetSzDecimals 
-            : 2
-        
-        const significantFigures = 5
-        const magnitude = Math.floor(Math.log10(Math.abs(numPrice)))
-        const maxDecimalPlaces = Math.max(0, Math.min(priceDecimals, significantFigures - magnitude - 1))
-        
-        const multiplier = Math.pow(10, maxDecimalPlaces)
-        return Math.round(numPrice * multiplier) / multiplier
+        return roundPerpPrice(price, this.assetSzDecimals !== undefined ? 6 - this.assetSzDecimals : 2)
     }
 
     private generateCLOID(): string {
-        let now = Date.now()
-
-        if (now !== this._cloidLastMs) {
-            this._cloidCounter = 0
-            this._cloidLastMs = now
-        } else {
-            this._cloidCounter++
-            if (this._cloidCounter > 0xFFFF) {
-                while (Date.now() === this._cloidLastMs) {
-                    // Wait
-                }
-                now = Date.now()
-                this._cloidCounter = 0
-                this._cloidLastMs = now
-            }
-        }
-
-        const timestampHex = now.toString(16)
-        const counterHex = this._cloidCounter.toString(16).padStart(4, '0')
-        return '0x' + (timestampHex + counterHex).padStart(32, '0')
+        return nextClientOrderId()
     }
 
     private roundPrice(price: number, szDecimals: number): number {
-        const maxDecimals = 6
-        const priceDecimals = maxDecimals - szDecimals
-        const significantFigures = 5
-        const magnitude = Math.floor(Math.log10(Math.abs(price)))
-        const maxDecimalPlaces = Math.max(0, Math.min(priceDecimals, significantFigures - magnitude - 1))
-        const multiplier = Math.pow(10, maxDecimalPlaces)
-        return Math.round(price * multiplier) / multiplier
+        return roundPerpPrice(price, 6 - szDecimals) ?? 0
     }
 
     private roundSize(size: number, szDecimals: number): number {
-        return parseFloat(size.toFixed(szDecimals))
+        return roundAssetQuantity(size, szDecimals) ?? 0
     }
 
     /**
