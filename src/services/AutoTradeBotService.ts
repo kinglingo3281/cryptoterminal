@@ -9,37 +9,8 @@ import { sseService } from '@/services/sse-service'
 import { toast } from 'sonner'
 import { validatePassiveCandidate } from '../utils/validatePassiveCandidate'
 import { roundPerpPrice, roundAssetQuantity, nextClientOrderId } from '../utils/orderMath'
-
-interface TradeSignal {
-    id: string
-    asset: string
-    direction: 'long' | 'short'
-    entry_price: number
-    target_price: number
-    stop_price: number
-    current_price?: number
-    confidence?: number
-    signal_type?: string
-    strategy?: 'liquidation_continuation' | 'liquidation_reversal'
-    entry_mode?: 'passive_limit' | 'breakout_candidate'
-    file_timestamp?: string
-    created_at?: string
-}
-
-interface Position {
-    asset: string
-    side: 'long' | 'short'
-    size: number
-    entryPx: number
-}
-
-interface OpenOrder {
-    asset: string
-    side: 'long' | 'short'
-    size: number
-    price: number
-    oid: number
-}
+import type { TradeSignal, Position, OpenOrder } from './autoTrade/types'
+import { applyFiltersWithStats, applyIntraBatchFiltering, normalizeAssetName } from './autoTrade/filters'
 
 class AutoTradeBotServiceClass {
     private enabled = false
@@ -112,67 +83,6 @@ class AutoTradeBotServiceClass {
         if (this.logToConsole) {
             console.log(`[Auto Trade] ${message}`)
         }
-    }
-
-    private normalizeAssetName(asset?: string | null): string {
-        return String(asset ?? '').trim().toUpperCase()
-    }
-
-    private isBlacklisted(asset: string, store: any): boolean {
-        if (!store.blacklistedAssets || store.blacklistedAssets.length === 0) {
-            return false
-        }
-        const normalizedAsset = this.normalizeAssetName(asset)
-        return store.blacklistedAssets.some((blocked: string) => this.normalizeAssetName(blocked) === normalizedAsset)
-    }
-
-    private applyMarketBiasAdjustments(signals: TradeSignal[], store: any): { adjustedSignals: TradeSignal[]; adjustedCount: number } {
-        const longBiasActive = store.longBiasEnabled && store.longBias !== 0
-        const shortBiasActive = store.shortBiasEnabled && store.shortBias !== 0
-
-        if (!longBiasActive && !shortBiasActive) {
-            return { adjustedSignals: signals, adjustedCount: 0 }
-        }
-
-        let adjustedCount = 0
-        const adjustedSignals = signals.map(signal => {
-            const biasPercent = signal.direction === 'long'
-                ? (store.longBiasEnabled ? store.longBias : 0)
-                : (store.shortBiasEnabled ? store.shortBias : 0)
-
-            if (!biasPercent) {
-                return signal
-            }
-
-            const currentPrice = signal.current_price
-            const entryPrice = signal.entry_price
-
-            if (!currentPrice || !entryPrice || isNaN(currentPrice) || isNaN(entryPrice)) {
-                return signal
-            }
-
-            const distanceFromMarket = Math.abs(entryPrice - currentPrice) / currentPrice * 100
-            const adjustedDistance = distanceFromMarket * (1 - biasPercent / 100)
-
-            let newEntryPrice = signal.direction === 'long'
-                ? currentPrice * (1 - adjustedDistance / 100)
-                : currentPrice * (1 + adjustedDistance / 100)
-
-            if (!Number.isFinite(newEntryPrice)) {
-                return signal
-            }
-
-            newEntryPrice = parseFloat(newEntryPrice.toPrecision(6))
-
-            if (newEntryPrice === entryPrice) {
-                return signal
-            }
-
-            adjustedCount++
-            return { ...signal, entry_price: newEntryPrice }
-        })
-
-        return { adjustedSignals, adjustedCount }
     }
 
     initialize(exchClient: hl.ExchangeClient, userAddress: string) {
@@ -531,8 +441,11 @@ class AutoTradeBotServiceClass {
         return true
     }
 
-    private async fetchPositionsFromAPI() {
-        if (!this.userAddress) return
+    private async fetchPositionsFromAPI(strict = false) {
+        if (!this.userAddress) {
+            if (strict) throw new Error('No active account')
+            return
+        }
         try {
             // Fetch positions
             const clearinghouse = await this.infoClient.clearinghouseState({ user: this.userAddress })
@@ -557,7 +470,7 @@ class AutoTradeBotServiceClass {
                     oid: o.oid
                 }))
         } catch (e) {
-            // Ignore
+            if (strict) throw e
         }
     }
 
@@ -640,7 +553,7 @@ class AutoTradeBotServiceClass {
             const signalsWithPrices = await this.fetchPricesForBatch(batch)
             
             // === APPLY FILTERS (detailed logging in applyFiltersWithStats) ===
-            const filterResults = this.applyFiltersWithStats(signalsWithPrices, store)
+            const filterResults = applyFiltersWithStats(signalsWithPrices, store, {positions:this.currentPositions,openOrders:this.currentOpenOrders,pendingOrders:this.pendingOrders,log:(message,type)=>this.log(message,type)})
             
             if (filterResults.passed.length === 0) {
                 this.log(`=== BATCH END: No signals passed filters ===\n`, 'info')
@@ -648,7 +561,7 @@ class AutoTradeBotServiceClass {
             }
             
             // === INTRA-BATCH DEDUPLICATION ===
-            const dedupedSignals = this.applyIntraBatchFiltering(filterResults.passed, store)
+            const dedupedSignals = applyIntraBatchFiltering(filterResults.passed, store)
             const dedupedCount = filterResults.passed.length - dedupedSignals.length
             const layeringStr = store.orderLayering ? 'ON' : 'OFF'
             const crossStr = store.crossOrder ? 'ON' : 'OFF'
@@ -754,26 +667,17 @@ class AutoTradeBotServiceClass {
      */
     private async fetchPricesForBatch(signals: TradeSignal[]): Promise<TradeSignal[]> {
         try {
-            const meta = await this.infoClient.meta()
-            const allMids = await this.infoClient.allMids()
-            
+            const allMids = await this.infoClient.allMids() as Record<string, unknown>
             return signals.map(signal => {
-                if (signal.current_price) return signal
-                
-                const assetMeta = meta.universe.find((a: any) => a.name === signal.asset)
-                if (assetMeta) {
-                    const assetIndex = meta.universe.indexOf(assetMeta)
-                    const price = parseFloat((allMids as any)[assetIndex] || '0')
-                    return { ...signal, current_price: price }
-                }
-                return signal
+                const price = Number(allMids[signal.asset])
+                return {...signal, current_price:Number.isFinite(price) && price>0 ? price : undefined}
             })
-        } catch (e) {
-            this.log('Failed to fetch batch prices, using entry prices', 'error')
-            return signals
+        } catch {
+            this.log('Failed to fetch batch prices; deferring candidates', 'error')
+            return signals.map(signal=>({...signal,current_price:undefined}))
         }
     }
-    
+
     /**
      * Intra-batch filtering - controls how many signals per asset pass through
      * Matches old codebase tooltip logic exactly:
@@ -785,75 +689,13 @@ class AutoTradeBotServiceClass {
      * | ON       | OFF        | Unlimited orders, ONE direction only (stacking) |
      * | ON       | ON         | Max 1 LONG + Max 1 SHORT per asset |
      */
-    private applyIntraBatchFiltering(signals: TradeSignal[], store: any): TradeSignal[] {
-        // Group signals by asset
-        const byAsset: Record<string, TradeSignal[]> = {}
-        for (const signal of signals) {
-            if (!byAsset[signal.asset]) byAsset[signal.asset] = []
-            byAsset[signal.asset].push(signal)
-        }
-        
-        const result: TradeSignal[] = []
-        
-        for (const [asset, assetSignals] of Object.entries(byAsset)) {
-            if (!store.orderLayering) {
-                // LAYERING OFF: Only 1 order per asset total (best by confidence)
-                const best = assetSignals.reduce((best, current) => 
-                    (current.confidence || 0) > (best.confidence || 0) ? current : best
-                )
-                result.push(best)
-            } else if (store.crossOrder) {
-                // LAYERING ON + CROSSORDER ON: Max 1 LONG + Max 1 SHORT per asset
-                const longs = assetSignals.filter(s => s.direction === 'long')
-                const shorts = assetSignals.filter(s => s.direction === 'short')
-                
-                if (longs.length > 0) {
-                    const bestLong = longs.reduce((best, current) => 
-                        (current.confidence || 0) > (best.confidence || 0) ? current : best
-                    )
-                    result.push(bestLong)
-                }
-                
-                if (shorts.length > 0) {
-                    const bestShort = shorts.reduce((best, current) => 
-                        (current.confidence || 0) > (best.confidence || 0) ? current : best
-                    )
-                    result.push(bestShort)
-                }
-            } else {
-                // LAYERING ON + CROSSORDER OFF: Unlimited same-direction orders (stacking)
-                // Pick all signals of the dominant direction (by count, then confidence)
-                const longs = assetSignals.filter(s => s.direction === 'long')
-                const shorts = assetSignals.filter(s => s.direction === 'short')
-                
-                // Use whichever direction has more signals, or higher avg confidence
-                if (longs.length > shorts.length) {
-                    result.push(...longs)
-                } else if (shorts.length > longs.length) {
-                    result.push(...shorts)
-                } else {
-                    // Equal count - pick direction with highest confidence signal
-                    const bestLong = longs.length > 0 ? Math.max(...longs.map(s => s.confidence || 0)) : 0
-                    const bestShort = shorts.length > 0 ? Math.max(...shorts.map(s => s.confidence || 0)) : 0
-                    if (bestLong >= bestShort) {
-                        result.push(...longs)
-                    } else {
-                        result.push(...shorts)
-                    }
-                }
-            }
-        }
-        
-        return result
-    }
-    
     /**
      * Check position limits before placing order (prevents race conditions during batch)
      */
     private async checkPositionLimits(signal: TradeSignal, store: any): Promise<{ allowed: boolean; reason?: string }> {
         try {
             // Refresh positions from API for accurate count
-            await this.fetchPositionsFromAPI()
+            await this.fetchPositionsFromAPI(true)
             
             const longCount = this.currentPositions.filter(p => p.side === 'long').length
             const shortCount = this.currentPositions.filter(p => p.side === 'short').length
@@ -871,8 +713,7 @@ class AutoTradeBotServiceClass {
             
             return { allowed: true }
         } catch (e) {
-            // Fail-safe: allow if check fails
-            return { allowed: true }
+            return { allowed: false, reason: 'Could not verify current position limits' }
         }
     }
     
@@ -1054,596 +895,6 @@ class AutoTradeBotServiceClass {
     /**
      * Apply filters with step-by-step UI console logging
      */
-    private applyFiltersWithStats(signals: TradeSignal[], store: any): { passed: TradeSignal[]; failed: TradeSignal[]; filterStats: Map<string, number> } {
-        const filterStats = new Map<string, number>()
-        let remaining = [...signals]
-        const modeStr = store.activeMode === 'volume' ? `Volume (Risk ${store.riskLevel})` : 'Advanced'
-        const blacklistSet = new Set(
-            store.blacklistedAssets.map((asset: string) => this.normalizeAssetName(asset)).filter(Boolean)
-        )
-        
-        this.log(`\n📊 [FILTER PIPELINE] Mode: ${modeStr} | Starting with ${remaining.length} signals`, 'info')
-        
-        // Step 1: Blacklist filter
-        const beforeBlacklist = remaining.length
-        remaining = remaining.filter(s => !blacklistSet.has(this.normalizeAssetName(s.asset)))
-        const blacklistRemoved = beforeBlacklist - remaining.length
-        if (blacklistRemoved > 0) {
-            filterStats.set('Blacklisted', blacklistRemoved)
-            this.log(`  ❌ Blacklist: -${blacklistRemoved} (${remaining.length} remain)`, 'info')
-        } else {
-            this.log(`  ✓ Blacklist (${store.blacklistedAssets.length} assets): 0 filtered`, 'info')
-        }
-        
-        // Step 2: Signal type filter
-        const enabledTypes: string[] = []
-        if (store.rangingEnabled) enabledTypes.push('ta_range')
-        if (store.liquidityEnabled) enabledTypes.push('standard')
-        if (store.enhancedEnabled) enabledTypes.push('ta_based')
-        if (store.v3Enabled) enabledTypes.push('v3')
-        
-        this.log(`  🔌 Signal Types: ${enabledTypes.length > 0 ? enabledTypes.join(', ') : 'NONE'}`, 'info')
-        
-        if (enabledTypes.length === 0) {
-            filterStats.set('No signal types enabled', remaining.length)
-            this.log(`  ❌ No signal types enabled: -${remaining.length} (0 remain)`, 'error')
-            return { passed: [], failed: signals, filterStats }
-        }
-        
-        const beforeTypes = remaining.length
-        remaining = remaining.filter(s => enabledTypes.includes(s.signal_type || ''))
-        const typesRemoved = beforeTypes - remaining.length
-        if (typesRemoved > 0) {
-            filterStats.set('Signal type disabled', typesRemoved)
-            this.log(`  ❌ Signal Type: -${typesRemoved} (${remaining.length} remain)`, 'info')
-        } else {
-            this.log(`  ✓ Signal Type: 0 filtered`, 'info')
-        }
-        
-        // Step 3: Confidence filter
-        if (store.confidenceEnabled) {
-            const beforeConf = remaining.length
-            remaining = remaining.filter(s => (s.confidence || 0) >= store.minConfidence)
-            const confRemoved = beforeConf - remaining.length
-            if (confRemoved > 0) {
-                filterStats.set('Low confidence', confRemoved)
-                this.log(`  ❌ Confidence (<${store.minConfidence}): -${confRemoved} (${remaining.length} remain)`, 'info')
-            } else {
-                this.log(`  ✓ Confidence (>=${store.minConfidence}): 0 filtered`, 'info')
-            }
-        } else {
-            this.log(`  ⏭️ Confidence: DISABLED`, 'info')
-        }
-        
-        // Step 4: Market bias adjustment
-        const biasStr = `Long: ${store.longBiasEnabled ? store.longBias + '%' : 'OFF'}, Short: ${store.shortBiasEnabled ? store.shortBias + '%' : 'OFF'}`
-        const biasResult = this.applyMarketBiasAdjustments(remaining, store)
-        remaining = biasResult.adjustedSignals
-        this.log(`  🎯 Market Bias (${biasStr}): ${biasResult.adjustedCount} adjusted`, 'info')
-
-        // Step 5: R:R filter
-        if (store.rrEnabled) {
-            const beforeRR = remaining.length
-            remaining = remaining.filter(s => {
-                const rr = this.calculateRR(s)
-                return rr >= store.minRR && rr <= store.maxRR
-            })
-            const rrRemoved = beforeRR - remaining.length
-            if (rrRemoved > 0) {
-                filterStats.set('R:R out of range', rrRemoved)
-                this.log(`  ❌ R:R (${store.minRR}-${store.maxRR}): -${rrRemoved} (${remaining.length} remain)`, 'info')
-            } else {
-                this.log(`  ✓ R:R (${store.minRR}-${store.maxRR}): 0 filtered`, 'info')
-            }
-        } else {
-            this.log(`  ⏭️ R:R Filter: DISABLED`, 'info')
-        }
-        
-        // Step 6: Entry distance filter
-        if (store.entryDistanceEnabled) {
-            const beforeEntry = remaining.length
-            remaining = remaining.filter(s => {
-                if (!s.current_price) return true
-                const dist = this.calculateDistance(s.current_price, s.entry_price)
-                return dist >= store.minEntryDistance && dist <= store.maxEntryDistance
-            })
-            const entryRemoved = beforeEntry - remaining.length
-            if (entryRemoved > 0) {
-                filterStats.set('Entry distance', entryRemoved)
-                this.log(`  ❌ Entry Dist (${store.minEntryDistance}-${store.maxEntryDistance}%): -${entryRemoved} (${remaining.length} remain)`, 'info')
-            } else {
-                this.log(`  ✓ Entry Dist (${store.minEntryDistance}-${store.maxEntryDistance}%): 0 filtered`, 'info')
-            }
-        } else {
-            this.log(`  ⏭️ Entry Distance: DISABLED`, 'info')
-        }
-        
-        // Step 7: TP distance filter
-        if (store.tpDistanceEnabled) {
-            const beforeTP = remaining.length
-            remaining = remaining.filter(s => {
-                const dist = this.calculateDistance(s.entry_price, s.target_price)
-                return dist >= store.minTpDistance && dist <= store.maxTpDistance
-            })
-            const tpRemoved = beforeTP - remaining.length
-            if (tpRemoved > 0) {
-                filterStats.set('TP distance', tpRemoved)
-                this.log(`  ❌ TP Dist (${store.minTpDistance}-${store.maxTpDistance}%): -${tpRemoved} (${remaining.length} remain)`, 'info')
-            } else {
-                this.log(`  ✓ TP Dist (${store.minTpDistance}-${store.maxTpDistance}%): 0 filtered`, 'info')
-            }
-        } else {
-            this.log(`  ⏭️ TP Distance: DISABLED`, 'info')
-        }
-        
-        // Step 8: SL distance filter
-        if (store.slDistanceEnabled) {
-            const beforeSL = remaining.length
-            remaining = remaining.filter(s => {
-                const dist = this.calculateDistance(s.entry_price, s.stop_price)
-                return dist >= store.minSlDistance && dist <= store.maxSlDistance
-            })
-            const slRemoved = beforeSL - remaining.length
-            if (slRemoved > 0) {
-                filterStats.set('SL distance', slRemoved)
-                this.log(`  ❌ SL Dist (${store.minSlDistance}-${store.maxSlDistance}%): -${slRemoved} (${remaining.length} remain)`, 'info')
-            } else {
-                this.log(`  ✓ SL Dist (${store.minSlDistance}-${store.maxSlDistance}%): 0 filtered`, 'info')
-            }
-        } else {
-            this.log(`  ⏭️ SL Distance: DISABLED`, 'info')
-        }
-        
-        // Step 9: Position limits
-        const longCount = this.currentPositions.filter(p => p.side === 'long').length
-        const shortCount = this.currentPositions.filter(p => p.side === 'short').length
-        const limits = this.getEffectivePositionLimits(store)
-        
-        this.log(`  📈 Position Counts: ${longCount}/${limits.maxLongs} longs, ${shortCount}/${limits.maxShorts} shorts`, 'info')
-        
-        const beforeLimits = remaining.length
-        remaining = remaining.filter(s => {
-            if (s.direction === 'long' && longCount >= limits.maxLongs) return false
-            if (s.direction === 'short' && shortCount >= limits.maxShorts) return false
-            return true
-        })
-        const limitsRemoved = beforeLimits - remaining.length
-        if (limitsRemoved > 0) {
-            filterStats.set('Position limit', limitsRemoved)
-            this.log(`  ❌ Position Limits: -${limitsRemoved} (${remaining.length} remain)`, 'info')
-        } else {
-            this.log(`  ✓ Position Limits: 0 filtered`, 'info')
-        }
-        
-        // Step 10: Side-aware validation (instant fill, SL/TP placement, invalid prices)
-        // Hidden safety checks - universal for both Volume and Advanced mode
-        const beforeValidation = remaining.length
-        const ENTRY_SAFETY_BUFFER = 0.1   // 0.1% min distance from current price
-        const SL_SAFETY_BUFFER = 0.15     // 0.15% min SL distance from entry
-        
-        remaining = remaining.filter(s => {
-            // Reject invalid/zero prices (matches old codebase)
-            if (!s.entry_price || s.entry_price <= 0 || isNaN(s.entry_price)) return false
-            if (!s.stop_price || s.stop_price <= 0 || isNaN(s.stop_price)) return false
-            // TP is optional but if provided must be valid
-            if (s.target_price && (s.target_price <= 0 || isNaN(s.target_price))) return false
-            
-            if (!s.current_price) return true
-            
-            if (s.direction === 'long') {
-                // Entry must be BELOW current price (limit buy)
-                if (s.entry_price >= s.current_price) return false
-                const distBelowMarket = ((s.current_price - s.entry_price) / s.current_price) * 100
-                if (distBelowMarket < ENTRY_SAFETY_BUFFER) return false
-                // SL must be BELOW entry
-                if (s.stop_price >= s.entry_price) return false
-                const slDist = ((s.entry_price - s.stop_price) / s.entry_price) * 100
-                if (slDist < SL_SAFETY_BUFFER) return false
-                // TP must be ABOVE entry
-                if (s.target_price && s.target_price <= s.entry_price) return false
-            } else {
-                // Entry must be ABOVE current price (limit sell)
-                if (s.entry_price <= s.current_price) return false
-                const distAboveMarket = ((s.entry_price - s.current_price) / s.current_price) * 100
-                if (distAboveMarket < ENTRY_SAFETY_BUFFER) return false
-                // SL must be ABOVE entry
-                if (s.stop_price <= s.entry_price) return false
-                const slDist = ((s.stop_price - s.entry_price) / s.entry_price) * 100
-                if (slDist < SL_SAFETY_BUFFER) return false
-                // TP must be BELOW entry
-                if (s.target_price && s.target_price >= s.entry_price) return false
-            }
-            return true
-        })
-        const validationRemoved = beforeValidation - remaining.length
-        if (validationRemoved > 0) {
-            filterStats.set('Side validation', validationRemoved)
-            this.log(`  ❌ Side Validation: -${validationRemoved} (${remaining.length} remain)`, 'info')
-        } else {
-            this.log(`  ✓ Side Validation: 0 filtered`, 'info')
-        }
-        
-        // Step 11: Order Layering filter (checks existing positions/orders)
-        const beforeLayering = remaining.length
-        remaining = remaining.filter(s => {
-            const existingPosition = this.currentPositions.find(p => p.asset === s.asset)
-            const existingOrders = this.currentOpenOrders.filter(o => o.asset === s.asset)
-            const hasLongOrders = existingOrders.some(o => o.side === 'long') || 
-                this.pendingOrders.has(`${s.asset}_LONG`)
-            const hasShortOrders = existingOrders.some(o => o.side === 'short') || 
-                this.pendingOrders.has(`${s.asset}_SHORT`)
-            
-            if (store.orderLayering) {
-                // Order layering ENABLED
-                if (store.crossOrder) {
-                    // Cross orders enabled: Allow 1 long + 1 short per asset
-                    if (existingPosition && existingPosition.side === s.direction) return false
-                    if (s.direction === 'long' && hasLongOrders) return false
-                    if (s.direction === 'short' && hasShortOrders) return false
-                } else {
-                    // Cross orders disabled: Block opposite direction
-                    if (existingPosition && existingPosition.side !== s.direction) return false
-                    if ((s.direction === 'long' && hasShortOrders) || 
-                        (s.direction === 'short' && hasLongOrders)) return false
-                }
-            } else {
-                // Order layering DISABLED - no additional orders if ANY exposure exists
-                if (existingPosition || existingOrders.length > 0 || hasLongOrders || hasShortOrders) return false
-            }
-            return true
-        })
-        const layeringRemoved = beforeLayering - remaining.length
-        const layeringStr = `Layering=${store.orderLayering ? 'ON' : 'OFF'}, CrossOrder=${store.crossOrder ? 'ON' : 'OFF'}`
-        if (layeringRemoved > 0) {
-            filterStats.set('Order layering', layeringRemoved)
-            this.log(`  ❌ Order Layering (${layeringStr}): -${layeringRemoved} (${remaining.length} remain)`, 'info')
-        } else {
-            this.log(`  ✓ Order Layering (${layeringStr}): 0 filtered`, 'info')
-        }
-        
-        // Final summary
-        const totalRemoved = signals.length - remaining.length
-        const passRate = signals.length > 0 ? ((remaining.length / signals.length) * 100).toFixed(1) : '0'
-        this.log(`\n✅ [FILTER RESULT] ${remaining.length}/${signals.length} passed (${passRate}%), ${totalRemoved} filtered out`, 'info')
-        
-        // Build failed list
-        const passedSet = new Set(remaining.map(s => s.id))
-        const failed = signals.filter(s => !passedSet.has(s.id))
-        
-        return { passed: remaining, failed, filterStats }
-    }
-    
-    /**
-     * Apply filters with detailed rejection reasons
-     */
-    private applyFiltersDetailed(signal: TradeSignal, store: any): { passed: boolean; reason?: string } {
-        // Blacklist filter
-        if (this.isBlacklisted(signal.asset, store)) {
-            return { passed: false, reason: 'Blacklisted' }
-        }
-
-        // Signal type filters
-        const signalType = signal.signal_type || ''
-        const enabledTypes: string[] = []
-        if (store.rangingEnabled) enabledTypes.push('ta_range')
-        if (store.liquidityEnabled) enabledTypes.push('standard')
-        if (store.enhancedEnabled) enabledTypes.push('ta_based')
-        if (store.v3Enabled) enabledTypes.push('v3')
-        
-        if (enabledTypes.length === 0) {
-            return { passed: false, reason: 'No signal types enabled' }
-        }
-        
-        if (!enabledTypes.includes(signalType)) {
-            return { passed: false, reason: `Signal type '${signalType}' disabled` }
-        }
-
-        // Confidence filter
-        if (store.confidenceEnabled) {
-            const confidence = signal.confidence || 0
-            if (confidence < store.minConfidence) {
-                return { passed: false, reason: 'Low confidence' }
-            }
-        }
-
-        // Reward/Risk filter
-        if (store.rrEnabled) {
-            const rr = this.calculateRR(signal)
-            if (rr < store.minRR || rr > store.maxRR) {
-                return { passed: false, reason: 'R:R out of range' }
-            }
-        }
-
-        // Entry distance filter
-        if (store.entryDistanceEnabled && signal.current_price) {
-            const entryDist = this.calculateDistance(signal.current_price, signal.entry_price)
-            if (entryDist < store.minEntryDistance || entryDist > store.maxEntryDistance) {
-                return { passed: false, reason: 'Entry distance' }
-            }
-        }
-
-        // TP Distance filter
-        if (store.tpDistanceEnabled) {
-            const tpDist = this.calculateDistance(signal.entry_price, signal.target_price)
-            if (tpDist < store.minTpDistance || tpDist > store.maxTpDistance) {
-                return { passed: false, reason: 'TP distance' }
-            }
-        }
-
-        // SL Distance filter
-        if (store.slDistanceEnabled) {
-            const slDist = this.calculateDistance(signal.entry_price, signal.stop_price)
-            if (slDist < store.minSlDistance || slDist > store.maxSlDistance) {
-                return { passed: false, reason: 'SL distance' }
-            }
-        }
-
-        // Position limits (use effective limits based on mode)
-        const longCount = this.currentPositions.filter(p => p.side === 'long').length
-        const shortCount = this.currentPositions.filter(p => p.side === 'short').length
-        const limits = this.getEffectivePositionLimits(store)
-
-        if (signal.direction === 'long' && longCount >= limits.maxLongs) {
-            return { passed: false, reason: 'Max longs reached' }
-        }
-        if (signal.direction === 'short' && shortCount >= limits.maxShorts) {
-            return { passed: false, reason: 'Max shorts reached' }
-        }
-
-        // Side-aware validation
-        const ENTRY_SAFETY_BUFFER = 0.1
-        const SL_SAFETY_BUFFER = 0.15
-        
-        if (signal.current_price) {
-            if (signal.direction === 'long') {
-                if (signal.entry_price >= signal.current_price) {
-                    return { passed: false, reason: 'LONG entry would instant fill' }
-                }
-                const distBelowMarket = ((signal.current_price - signal.entry_price) / signal.current_price) * 100
-                if (distBelowMarket < ENTRY_SAFETY_BUFFER) {
-                    return { passed: false, reason: 'LONG entry too close to market' }
-                }
-                if (signal.stop_price >= signal.entry_price) {
-                    return { passed: false, reason: 'LONG SL above entry' }
-                }
-                const slDist = ((signal.entry_price - signal.stop_price) / signal.entry_price) * 100
-                if (slDist < SL_SAFETY_BUFFER) {
-                    return { passed: false, reason: 'LONG SL too close' }
-                }
-            } else {
-                if (signal.entry_price <= signal.current_price) {
-                    return { passed: false, reason: 'SHORT entry would instant fill' }
-                }
-                const distAboveMarket = ((signal.entry_price - signal.current_price) / signal.current_price) * 100
-                if (distAboveMarket < ENTRY_SAFETY_BUFFER) {
-                    return { passed: false, reason: 'SHORT entry too close to market' }
-                }
-                if (signal.stop_price <= signal.entry_price) {
-                    return { passed: false, reason: 'SHORT SL below entry' }
-                }
-                const slDist = ((signal.stop_price - signal.entry_price) / signal.entry_price) * 100
-                if (slDist < SL_SAFETY_BUFFER) {
-                    return { passed: false, reason: 'SHORT SL too close' }
-                }
-            }
-        }
-        
-        return { passed: true }
-    }
-
-    private applyFilters(signal: TradeSignal, store: any): boolean {
-        // Blacklist filter
-        if (this.isBlacklisted(signal.asset, store)) {
-            this.log(`[Filter] ${signal.asset} blacklisted`)
-            return false
-        }
-
-        // Signal type filters - use exact matching
-        // Map: rangingEnabled -> 'ta_range', liquidityEnabled -> 'standard', enhancedEnabled -> 'ta_based', v3Enabled -> 'v3'
-        const signalType = signal.signal_type || ''
-        const enabledTypes: string[] = []
-        if (store.rangingEnabled) enabledTypes.push('ta_range')
-        if (store.liquidityEnabled) enabledTypes.push('standard')
-        if (store.enhancedEnabled) enabledTypes.push('ta_based')
-        if (store.v3Enabled) enabledTypes.push('v3')
-        
-        if (enabledTypes.length === 0) {
-            this.log(`[Filter] ${signal.asset} no signal types enabled`)
-            return false
-        }
-        
-        if (!enabledTypes.includes(signalType)) {
-            this.log(`[Filter] ${signal.asset} signal type '${signalType}' not in enabled types`)
-            return false
-        }
-
-        // Confidence filter
-        if (store.confidenceEnabled) {
-            const confidence = signal.confidence || 0
-            if (confidence < store.minConfidence) {
-                this.log(`[Filter] ${signal.asset} confidence ${(confidence*100).toFixed(0)}% < ${(store.minConfidence*100).toFixed(0)}%`)
-                return false
-            }
-        }
-
-        // Reward/Risk filter
-        if (store.rrEnabled) {
-            const rr = this.calculateRR(signal)
-            if (rr < store.minRR || rr > store.maxRR) {
-                this.log(`[Filter] ${signal.asset} R:R ${rr.toFixed(2)} not in ${store.minRR}-${store.maxRR}`)
-                return false
-            }
-        }
-
-        // Entry distance filter (distance from current price to entry)
-        if (store.entryDistanceEnabled && signal.current_price) {
-            const entryDist = this.calculateDistance(signal.current_price, signal.entry_price)
-            if (entryDist < store.minEntryDistance || entryDist > store.maxEntryDistance) {
-                this.log(`[Filter] ${signal.asset} entry distance ${entryDist.toFixed(2)}% not in ${store.minEntryDistance}-${store.maxEntryDistance}%`)
-                return false
-            }
-        }
-
-        // TP Distance filter
-        if (store.tpDistanceEnabled) {
-            const tpDist = this.calculateDistance(signal.entry_price, signal.target_price)
-            if (tpDist < store.minTpDistance || tpDist > store.maxTpDistance) {
-                this.log(`[Filter] ${signal.asset} TP distance ${tpDist.toFixed(2)}% not in ${store.minTpDistance}-${store.maxTpDistance}%`)
-                return false
-            }
-        }
-
-        // SL Distance filter
-        if (store.slDistanceEnabled) {
-            const slDist = this.calculateDistance(signal.entry_price, signal.stop_price)
-            if (slDist < store.minSlDistance || slDist > store.maxSlDistance) {
-                this.log(`[Filter] ${signal.asset} SL distance ${slDist.toFixed(2)}% not in ${store.minSlDistance}-${store.maxSlDistance}%`)
-                return false
-            }
-        }
-
-        // Position limits (use effective limits based on mode)
-        const longCount = this.currentPositions.filter(p => p.side === 'long').length
-        const shortCount = this.currentPositions.filter(p => p.side === 'short').length
-        const limits = this.getEffectivePositionLimits(store)
-
-        if (signal.direction === 'long' && longCount >= limits.maxLongs) {
-            this.log(`[Filter] ${signal.asset} max longs reached (${longCount}/${limits.maxLongs})`)
-            return false
-        }
-        if (signal.direction === 'short' && shortCount >= limits.maxShorts) {
-            this.log(`[Filter] ${signal.asset} max shorts reached (${shortCount}/${limits.maxShorts})`)
-            return false
-        }
-
-        // Side-aware validation - entry and SL must be on correct sides
-        const ENTRY_SAFETY_BUFFER = 0.1  // 0.1% minimum distance from market
-        const SL_SAFETY_BUFFER = 0.15    // 0.15% minimum SL distance from entry
-        
-        if (signal.current_price) {
-            if (signal.direction === 'long') {
-                // LONG: Entry must be BELOW current price (limit buy)
-                if (signal.entry_price >= signal.current_price) {
-                    this.log(`[Filter] ${signal.asset} LONG entry $${signal.entry_price} >= market $${signal.current_price} - would instant fill`)
-                    return false
-                }
-                const distBelowMarket = ((signal.current_price - signal.entry_price) / signal.current_price) * 100
-                if (distBelowMarket < ENTRY_SAFETY_BUFFER) {
-                    this.log(`[Filter] ${signal.asset} LONG entry only ${distBelowMarket.toFixed(2)}% below market - too close`)
-                    return false
-                }
-                // SL must be BELOW entry for longs
-                if (signal.stop_price >= signal.entry_price) {
-                    this.log(`[Filter] ${signal.asset} LONG SL $${signal.stop_price} not below entry $${signal.entry_price}`)
-                    return false
-                }
-                const slDist = ((signal.entry_price - signal.stop_price) / signal.entry_price) * 100
-                if (slDist < SL_SAFETY_BUFFER) {
-                    this.log(`[Filter] ${signal.asset} LONG SL too close (${slDist.toFixed(2)}% < ${SL_SAFETY_BUFFER}%)`)
-                    return false
-                }
-            } else {
-                // SHORT: Entry must be ABOVE current price (limit sell)
-                if (signal.entry_price <= signal.current_price) {
-                    this.log(`[Filter] ${signal.asset} SHORT entry $${signal.entry_price} <= market $${signal.current_price} - would instant fill`)
-                    return false
-                }
-                const distAboveMarket = ((signal.entry_price - signal.current_price) / signal.current_price) * 100
-                if (distAboveMarket < ENTRY_SAFETY_BUFFER) {
-                    this.log(`[Filter] ${signal.asset} SHORT entry only ${distAboveMarket.toFixed(2)}% above market - too close`)
-                    return false
-                }
-                // SL must be ABOVE entry for shorts
-                if (signal.stop_price <= signal.entry_price) {
-                    this.log(`[Filter] ${signal.asset} SHORT SL $${signal.stop_price} not above entry $${signal.entry_price}`)
-                    return false
-                }
-                const slDist = ((signal.stop_price - signal.entry_price) / signal.entry_price) * 100
-                if (slDist < SL_SAFETY_BUFFER) {
-                    this.log(`[Filter] ${signal.asset} SHORT SL too close (${slDist.toFixed(2)}% < ${SL_SAFETY_BUFFER}%)`)
-                    return false
-                }
-            }
-            
-            // TP validation (side-aware)
-            if (signal.target_price) {
-                if (signal.direction === 'long' && signal.target_price <= signal.entry_price) {
-                    this.log(`[Filter] ${signal.asset} LONG TP $${signal.target_price} not above entry $${signal.entry_price}`)
-                    return false
-                }
-                if (signal.direction === 'short' && signal.target_price >= signal.entry_price) {
-                    this.log(`[Filter] ${signal.asset} SHORT TP $${signal.target_price} not below entry $${signal.entry_price}`)
-                    return false
-                }
-            }
-        }
-
-        // Order layering check
-        // Check BOTH positions AND open orders (critical safety feature)
-        const existingPosition = this.currentPositions.find(p => p.asset === signal.asset)
-        const existingOrders = this.currentOpenOrders.filter(o => o.asset === signal.asset)
-        const hasLongOrders = existingOrders.some(o => o.side === 'long') || 
-            this.pendingOrders.has(`${signal.asset}_LONG`)
-        const hasShortOrders = existingOrders.some(o => o.side === 'short') || 
-            this.pendingOrders.has(`${signal.asset}_SHORT`)
-        
-        if (store.orderLayering) {
-            // Order layering ENABLED
-            if (store.crossOrder) {
-                // Cross orders enabled: Allow 1 long + 1 short per asset
-                // Block if same direction position exists
-                if (existingPosition && existingPosition.side === signal.direction) {
-                    this.log(`[Filter] ${signal.asset} already has ${signal.direction} position`)
-                    return false
-                }
-                // Block if same direction order exists
-                if (signal.direction === 'long' && hasLongOrders) {
-                    this.log(`[Filter] ${signal.asset} already has LONG order pending`)
-                    return false
-                }
-                if (signal.direction === 'short' && hasShortOrders) {
-                    this.log(`[Filter] ${signal.asset} already has SHORT order pending`)
-                    return false
-                }
-            } else {
-                // Cross orders disabled: Block opposite direction
-                if (existingPosition && existingPosition.side !== signal.direction) {
-                    this.log(`[Filter] ${signal.asset} has ${existingPosition.side} position, blocking ${signal.direction}`)
-                    return false
-                }
-                if ((signal.direction === 'long' && hasShortOrders) || 
-                    (signal.direction === 'short' && hasLongOrders)) {
-                    this.log(`[Filter] ${signal.asset} has opposite direction order pending`)
-                    return false
-                }
-            }
-        } else {
-            // Order layering DISABLED - no additional orders if ANY exposure exists
-            if (existingPosition || existingOrders.length > 0 || hasLongOrders || hasShortOrders) {
-                this.log(`[Filter] ${signal.asset} already has exposure (layering disabled)`)
-                return false
-            }
-        }
-
-        this.log(`[Filter] ${signal.asset} ${signal.direction.toUpperCase()} PASSED all filters`, 'success')
-        return true
-    }
-
-    private calculateRR(signal: TradeSignal): number {
-        const entry = signal.entry_price
-        const tp = signal.target_price
-        const sl = signal.stop_price
-        if (!entry || !tp || !sl) return 0
-        const reward = Math.abs(tp - entry)
-        const risk = Math.abs(entry - sl)
-        return risk === 0 ? 0 : reward / risk
-    }
-
-    private calculateDistance(price1: number, price2: number): number {
-        if (!price1 || !price2) return 0
-        return Math.abs((price2 - price1) / price1) * 100
-    }
-
     private async executeTrade(signal: TradeSignal, store: any) {
         if (!this.exchClient) throw new Error('Not initialized')
 
