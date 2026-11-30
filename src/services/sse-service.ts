@@ -45,7 +45,7 @@ type SSEEventType =
 
 type SSECallback = (data: any) => void;
 
-class SSEService {
+export class SSEService {
     private eventSource: EventSource | null = null;
     private clientId: string | null = null;
     private isConnected: boolean = false;
@@ -78,38 +78,36 @@ class SSEService {
             return;
         }
         
+        // Reserve the connection generation before yielding, preventing concurrent connects.
+        const closing = this.closeConnection();
+        const generation = this.connectionGeneration;
+        this.setConnectionState('connecting');
         try {
-            log('[🔌 SSE] Setting state to connecting...');
-            await this.closeConnection();
-            const generation = this.connectionGeneration;
-            this.setConnectionState('connecting');
+            await closing;
+            if (generation !== this.connectionGeneration) return;
             
             // Reset security flags
             this.rateLimited = false;
             this.connectionLimited = false;
             this.lastErrorCode = null;
             
-            log('[🔑 SSE] Generating authentication parameters...');
-            // Generate authentication parameters
-            const authParams = await styleManager.buildStyleConfig();
-            if (generation !== this.connectionGeneration) return;
-            this.clientId = authParams.clientId;
-            log('[🔑 SSE] Auth params generated:', { clientId: this.clientId });
-            
-            // Build authenticated URL with obfuscated parameters
-            const baseUrl = this.getBaseUrl();
+            const baseUrl = this.getBaseUrl().replace(/\/$/, '');
             const streamPath = this.decodeStreamPath();
-            log('[🌐 SSE] Base URL:', baseUrl);
-            log('[🌐 SSE] Stream path:', streamPath);
-            
-            // Obfuscate auth parameters to hide sensitive data in URL
-            const obfuscatedAuth = btoa(authParams.theme).replace(/[=]/g, '');
-            const obfuscatedTimestamp = btoa(authParams.timestamp.toString()).replace(/[=]/g, '');
-            const obfuscatedClientId = btoa(authParams.clientId).replace(/[=]/g, '');
-            
-            const url = `${baseUrl}/${streamPath}?a=${obfuscatedAuth}&t=${obfuscatedTimestamp}&c=${obfuscatedClientId}`;
-            log('[🌐 SSE] Full URL:', url);
-            
+            let url = `${baseUrl}/${streamPath}`;
+            if (process.env.NEXT_PUBLIC_SSE_ACCESS_MODE !== 'public') {
+                // Compatibility gate only: anything NEXT_PUBLIC is visible to the browser.
+                const authParams = await styleManager.buildStyleConfig();
+                if (generation !== this.connectionGeneration) return;
+                this.clientId = authParams.clientId;
+                const query = new URLSearchParams({
+                    a: btoa(authParams.theme).replace(/=+$/, ''),
+                    t: btoa(authParams.timestamp.toString()).replace(/=+$/, ''),
+                    c: btoa(authParams.clientId).replace(/=+$/, ''),
+                });
+                url += `?${query.toString()}`;
+            }
+            if (generation !== this.connectionGeneration) return;
+
             // Create EventSource connection
             log('[🔌 SSE] Creating EventSource connection...');
             this.eventSource = new EventSource(url);
@@ -117,6 +115,7 @@ class SSEService {
             log('[✅ SSE] EventSource created, handlers setup complete');
             
         } catch (error) {
+            if (generation !== this.connectionGeneration) return;
             logError('[❌ SSE] Connection failed:', error);
             this.handleConnectionFailure(error as Error);
         }
@@ -172,14 +171,17 @@ class SSEService {
 
         log('[🎧 SSE] Setting up event handlers...');
 
-        this.eventSource.onopen = () => {
+        const source = this.eventSource;
+        source.onopen = () => {
+            if (this.eventSource !== source) return;
             log('[✅ SSE] Connection opened successfully!');
             this.setConnectionState('connected');
             this.reconnectAttempts = 0;
             this.emit('connected', { clientId: this.clientId });
         };
 
-        this.eventSource.onmessage = (event) => {
+        source.onmessage = (event) => {
+            if (this.eventSource !== source) return;
             // console.log('[📨 SSE] Message received:', event.data.substring(0, 100) + '...');
             try {
                 const data = this.decompressMessage(event.data);
@@ -191,17 +193,13 @@ class SSEService {
             }
         };
 
-        this.eventSource.onerror = (error) => {
+        source.onerror = (error) => {
+            if (this.eventSource !== source) return;
             logError('[❌ SSE] EventSource error:', error);
-            log('[❌ SSE] ReadyState:', this.eventSource?.readyState);
-            
-            if (this.eventSource && this.eventSource.readyState === EventSource.CLOSED) {
-                log('[❌ SSE] Connection closed, handling error...');
-                this.handleConnectionError();
-            } else if (this.eventSource && this.eventSource.readyState === EventSource.CONNECTING) {
-                log('[🔄 SSE] Connection attempting to reconnect...');
-                this.setConnectionState('connecting');
-            }
+            // Do not let native EventSource retry an expired signed URL indefinitely.
+            source.close();
+            this.eventSource = null;
+            this.handleConnectionError();
         };
 
         log('[✅ SSE] Event handlers registered');
@@ -274,6 +272,7 @@ class SSEService {
                 this.emit('new-trades-data', payload);
                 break;
             case 'connected':
+                if (typeof payload?.clientId === 'string') this.clientId = payload.clientId;
                 this.emit('connected', payload);
                 break;
             case 'heartbeat':
@@ -442,7 +441,7 @@ class SSEService {
     private handleServerShutdown(payload: any): void {
         logWarn('SSE Server Shutdown:', payload);
         this.emit('server-shutdown', payload);
-        this.closeConnection();
+        void this.closeConnection().then(() => this.scheduleReconnect(true));
     }
 
     /**

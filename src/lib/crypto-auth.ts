@@ -1,4 +1,4 @@
-// Theme processing utilities for style management (HMAC authentication)
+// Legacy read-stream compatibility gate; not user or wallet authentication.
 import { themeProcessor } from './stylings';
 import CryptoJS from 'crypto-js';
 
@@ -54,7 +54,7 @@ class StyleManager {
     async buildStyleConfig(): Promise<AuthParams> {
         log('[🔐 AUTH] Building style config...');
         const timestamp = Date.now();
-        const clientId = `client_${timestamp}_${Math.random().toString(36).substring(2, 11)}`;
+        const clientId = `client_${timestamp}_${globalThis.crypto.randomUUID()}`;
         const styleData = `${timestamp}:${clientId}`;
         log('[🔐 AUTH] Generated clientId:', clientId);
         

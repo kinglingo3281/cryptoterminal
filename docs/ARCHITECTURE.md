@@ -55,3 +55,5 @@ Those mechanisms were intentional operational design, not evidence of a known te
 ### Shared signal stream boundary
 
 The SSE connection distributes shared cached analytical data; it does not establish wallet authorization. Browser-derived signing material is a casual-access deterrent, not a confidential credential. Server capacity and ingestion authentication are enforced separately. The global provider preserves its existing history scope and randomized asset ordering for tied incoming batches, but now deduplicates with a map before timestamp sorting. The local hook retains its existing 100-record limit. Reconnect scheduling allows at most one pending retry and cancels it on close.
+
+The shared stream can run in explicit public mode behind request and connection limits. Optional legacy HMAC compatibility uses public build configuration rather than hardcoded obfuscation. Neither mode grants account access. The server assigns IDs in public mode, and reconnects obtain a fresh URL instead of reusing expired signed parameters.

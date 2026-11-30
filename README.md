@@ -173,3 +173,7 @@ Example environment files contain placeholders only. Real deployments require pr
 - integration of several external systems into one coherent interface
 - financial application UX and risk-sensitive interaction design
 - deployment and production support across an emerging external ecosystem
+
+### Shared analytical stream configuration
+
+For a deliberately public, rate-limited shared cache set `NEXT_PUBLIC_SSE_ACCESS_MODE=public` on the terminal and `SSE_ACCESS_MODE=public` on the SSE service. For the legacy compatibility gate, configure `NEXT_PUBLIC_SSE_GATE_KEY` to match the server's `SSE_MASTER_KEY`. This is public build configuration, not a secret. Never reuse a private credential for the gate. Wallet/user authentication is handled separately. Rebuild the terminal and coordinate server settings before switching modes; the public repository contains no embedded gate key.
