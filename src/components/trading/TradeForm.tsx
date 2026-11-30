@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback } from "react"
 import { cn } from "@/lib/utils"
+import { ChaseSettingsPanel } from "./ChaseSettingsPanel"
+import { EVGridSettingsPanel, type EVGridSettings } from "./EVGridSettingsPanel"
 import { Modal } from "@/components/ui/Modal"
 import { ChevronDown } from "lucide-react"
 import { usePositionsStore } from "@/store/usePositionsStore"
@@ -53,7 +55,7 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
     const [chasePrice, setChasePrice] = useState('')
     
     // EVgrid settings
-    const [evGridSettings, setEvGridSettings] = useState({
+    const [evGridSettings, setEvGridSettings] = useState<EVGridSettings>({
         levels: 3 as 3 | 6 | 10,
         baseTickDistance: 10,
         basePercentDistance: 1,
@@ -904,238 +906,11 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
                     </div>
                 )}
 
-                {/* Chase Settings */}
                 {mode === 'pro' && proMode === 'chase' && (
-                    <div className="bg-secondary/30 border border-border rounded-lg p-3">
-                        <div className="flex items-center justify-between mb-3">
-                            <h4 className="text-xs font-medium text-muted-foreground">Chase Settings</h4>
-                            <span className="text-xs text-muted-foreground/60 font-mono">
-                                1 tick = ${tickSize < 0.01 ? tickSize.toPrecision(2) : tickSize.toFixed(2)}
-                            </span>
-                        </div>
-                        
-                        <div className="space-y-3">
-                            {/* Tick/Percent Toggle */}
-                            <div className="grid grid-cols-2 bg-black/20 rounded-md p-0.5 border border-border/30">
-                                <button
-                                    onClick={() => setChaseSettings(prev => ({ ...prev, isPercent: false }))}
-                                    className={cn("py-1.5 rounded text-xs font-medium transition-all", !chaseSettings.isPercent ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}
-                                >
-                                    Ticks
-                                </button>
-                                <button
-                                    onClick={() => setChaseSettings(prev => ({ ...prev, isPercent: true }))}
-                                    className={cn("py-1.5 rounded text-xs font-medium transition-all", chaseSettings.isPercent ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}
-                                >
-                                    Percent
-                                </button>
-                            </div>
-
-                            {/* Distance Input */}
-                            <div>
-                                <label className="text-xs text-muted-foreground mb-1.5 block">Distance</label>
-                                <input
-                                    type="number"
-                                    value={chaseSettings.isPercent ? chaseSettings.percentDistance : chaseSettings.tickDistance}
-                                    onChange={(e) => {
-                                        const val = parseFloat(e.target.value) || 0
-                                        setChaseSettings(prev => chaseSettings.isPercent ? { ...prev, percentDistance: val } : { ...prev, tickDistance: val })
-                                    }}
-                                    className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                    placeholder={chaseSettings.isPercent ? "1.0%" : "10 ticks"}
-                                />
-                            </div>
-
-                            {/* Frequency Range */}
-                            <div className="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label className="text-xs text-muted-foreground mb-1.5 block">Freq Min (s)</label>
-                                    <input
-                                        type="number"
-                                        value={chaseSettings.frequencyRangeMin}
-                                        onChange={(e) => setChaseSettings(prev => ({ ...prev, frequencyRangeMin: parseInt(e.target.value) || 5 }))}
-                                        className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-xs text-muted-foreground mb-1.5 block">Freq Max (s)</label>
-                                    <input
-                                        type="number"
-                                        value={chaseSettings.frequencyRangeMax}
-                                        onChange={(e) => setChaseSettings(prev => ({ ...prev, frequencyRangeMax: parseInt(e.target.value) || 60 }))}
-                                        className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Price Input */}
-                            <div>
-                                <label className="text-xs text-muted-foreground mb-1.5 block">Limit Price (USD)</label>
-                                <input
-                                    type="number"
-                                    value={chasePrice}
-                                    onChange={(e) => setChasePrice(e.target.value)}
-                                    className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                    placeholder={currentPrice > 0 ? currentPrice.toFixed(2) : "0.00"}
-                                    step="0.01"
-                                />
-                            </div>
-
-                            {/* Reduce Only Checkbox */}
-                            <div
-                                className="flex items-center gap-2 cursor-pointer"
-                                onClick={() => setReduceOnly(!reduceOnly)}
-                            >
-                                <div className={cn(
-                                    "h-4 w-4 rounded border flex items-center justify-center transition-colors",
-                                    reduceOnly 
-                                        ? "border-trade-orange bg-trade-orange" 
-                                        : "border-muted-foreground/50 bg-transparent hover:border-foreground"
-                                )}>
-                                    {reduceOnly && <div className="h-2 w-2 rounded-full bg-white" />}
-                                </div>
-                                <span className="text-xs text-muted-foreground/80">Reduce Only</span>
-                            </div>
-                        </div>
-                    </div>
+                    <ChaseSettingsPanel {...{tickSize,currentPrice,chaseSettings,setChaseSettings,chasePrice,setChasePrice,reduceOnly,setReduceOnly}} />
                 )}
-
-                {/* EVgrid Settings */}
                 {mode === 'pro' && proMode === 'evgrid' && (
-                    <div className="bg-secondary/30 border border-border rounded-lg p-3">
-                        <div className="flex items-center justify-between mb-3">
-                            <h4 className="text-xs font-medium text-muted-foreground">EV Grid Configuration</h4>
-                            <span className="text-xs text-muted-foreground/60 font-mono">
-                                1 tick = ${tickSize < 0.01 ? tickSize.toPrecision(2) : tickSize.toFixed(2)}
-                            </span>
-                        </div>
-                        
-                        <div className="space-y-3">
-                            {/* Levels Selector */}
-                            <div>
-                                <label className="text-xs text-muted-foreground mb-1.5 block">Levels per Side</label>
-                                <select
-                                    value={evGridSettings.levels}
-                                    onChange={(e) => setEvGridSettings(prev => ({ ...prev, levels: parseInt(e.target.value) as 3 | 6 | 10 }))}
-                                    className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                >
-                                    <option value="3">3 levels (6 orders)</option>
-                                    <option value="6">6 levels (12 orders)</option>
-                                    <option value="10">10 levels (20 orders)</option>
-                                </select>
-                            </div>
-
-                            {/* Base Distance */}
-                            <div>
-                                <label className="text-xs text-muted-foreground mb-1.5 block">Base Tick/% Distance</label>
-                                <input
-                                    type="text"
-                                    value={evGridSettings.isPercent ? `${evGridSettings.basePercentDistance}%` : evGridSettings.baseTickDistance}
-                                    onChange={(e) => {
-                                        const val = e.target.value.replace('%', '')
-                                        const isPercent = e.target.value.includes('%')
-                                        const num = parseFloat(val) || (isPercent ? 1 : 10)
-                                        setEvGridSettings(prev => ({ ...prev, isPercent, baseTickDistance: isPercent ? 10 : num, basePercentDistance: isPercent ? num : 1 }))
-                                    }}
-                                    className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                    placeholder="10 or 1%"
-                                />
-                            </div>
-
-                            {/* Levels Preview */}
-                            <div className="text-xs text-muted-foreground bg-secondary/50 rounded p-2">
-                                Levels: {Array.from({ length: evGridSettings.levels }, (_, i) => {
-                                    const mult = i + 1
-                                    return evGridSettings.isPercent 
-                                        ? `${(evGridSettings.basePercentDistance * mult).toFixed(1)}%`
-                                        : `${evGridSettings.baseTickDistance * mult}`
-                                }).join(', ')}
-                            </div>
-
-                            {/* Size per Level */}
-                            <div>
-                                <label className="text-xs text-muted-foreground mb-1.5 block">Size per Level ({uiName})</label>
-                                <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={sizePerLevelInput}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        if (val === '' || /^\d*\.?\d*$/.test(val)) {
-                                            setSizePerLevelInput(val);
-                                            const num = parseFloat(val);
-                                            setEvGridSettings(prev => ({ ...prev, sizePerLevel: isNaN(num) ? 0 : num }));
-                                        }
-                                    }}
-                                    className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                    placeholder="0.0002"
-                                />
-                            </div>
-
-                            {/* Anchor Price */}
-                            <div>
-                                <div className="flex items-center gap-2 mb-1.5">
-                                    <input
-                                        type="checkbox"
-                                        id="evgrid-use-anchor"
-                                        checked={evGridSettings.useAnchor}
-                                        onChange={(e) => setEvGridSettings(prev => ({ ...prev, useAnchor: e.target.checked }))}
-                                        className="rounded border-border"
-                                    />
-                                    <label htmlFor="evgrid-use-anchor" className="text-xs text-muted-foreground cursor-pointer">Use Anchor Price</label>
-                                </div>
-                                <input
-                                    type="number"
-                                    value={evGridSettings.anchor || ''}
-                                    onChange={(e) => setEvGridSettings(prev => ({ ...prev, anchor: parseFloat(e.target.value) || undefined }))}
-                                    disabled={!evGridSettings.useAnchor}
-                                    className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange disabled:opacity-50"
-                                    placeholder={`Mid price (~${currentPrice.toFixed(2)})`}
-                                    step="any"
-                                />
-                            </div>
-
-                            {/* Frequency */}
-                            <div>
-                                <label className="text-xs text-muted-foreground mb-1.5 block">Frequency (seconds)</label>
-                                <input
-                                    type="number"
-                                    value={evGridSettings.frequency}
-                                    onChange={(e) => setEvGridSettings(prev => ({ ...prev, frequency: parseInt(e.target.value) || 120 }))}
-                                    className="w-full bg-secondary border border-border rounded px-3 py-2 text-sm text-foreground focus:outline-none focus:border-trade-orange"
-                                />
-                            </div>
-
-                            {/* Summary */}
-                            <div className="text-xs bg-secondary/50 rounded p-2 space-y-1">
-                                <div>• {evGridSettings.levels * 2} orders ({evGridSettings.levels} buy, {evGridSettings.levels} sell)</div>
-                                <div>• Total size: {(evGridSettings.sizePerLevel * evGridSettings.levels * 2).toFixed(4)} {uiName}</div>
-                                <div>• Range: ±{evGridSettings.isPercent ? `${evGridSettings.basePercentDistance * evGridSettings.levels}%` : `${evGridSettings.baseTickDistance * evGridSettings.levels} ticks`}</div>
-                            </div>
-
-                            {/* Start EV Grid Button */}
-                            <button
-                                onClick={() => {
-                                    if (readyState !== 'ready') { handleTradeAction(); return }
-                                    handleSubmitOrder()
-                                }}
-                                disabled={readyState === 'ready' && (isSubmitting || !orderClient || evGridSettings.sizePerLevel <= 0)}
-                                className={cn(
-                                    "w-full py-3.5 rounded-md font-bold text-sm btn-layered mt-2 uppercase tracking-wide transition-opacity",
-                                    readyState !== 'ready'
-                                        ? "bg-primary/10 text-primary border-primary/50 hover:bg-primary/20"
-                                        : side === 'long'
-                                            ? "bg-trade-green/10 text-trade-green border-trade-green/50 hover:bg-trade-green/20"
-                                            : "bg-trade-red/10 text-trade-red border-trade-red/50 hover:bg-trade-red/20",
-                                    readyState === 'ready' && (isSubmitting || !orderClient || evGridSettings.sizePerLevel <= 0) && "opacity-50 cursor-not-allowed"
-                                )}
-                            >
-                                {readyState === 'not_logged_in' ? 'Login to Trade' :
-                                 readyState === 'needs_setup' ? 'Enable Trading' :
-                                 isSubmitting ? 'Starting...' : 'Start EV Grid'}
-                            </button>
-                        </div>
-                    </div>
+                    <EVGridSettingsPanel {...{tickSize,currentPrice,evGridSettings,setEvGridSettings,sizePerLevelInput,setSizePerLevelInput,uiName,readyState,isSubmitting,side,handleTradeAction,handleSubmitOrder}} orderClient={!!orderClient} />
                 )}
 
                 {/* Inputs - Hidden in EVgrid mode */}
