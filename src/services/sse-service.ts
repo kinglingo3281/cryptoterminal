@@ -1,5 +1,5 @@
 // SSE Service for handling Server-Sent Events connection
-import { styleManager } from '@/lib/crypto-auth';
+import { styleManager } from '../lib/crypto-auth';
 import pako from 'pako';
 
 interface SSEMessage {
