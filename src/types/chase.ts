@@ -85,7 +85,7 @@ export interface ChaseData {
   }>
   
   // Cancelled TP/SL at start
-  cancelledTpSl: any[]
+  cancelledTpSl: unknown[]
 }
 
 export interface OrderAnalysis {

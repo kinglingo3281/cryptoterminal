@@ -23,14 +23,7 @@ const formatVolume = (val: number) => {
   return `${sign}$${val.toFixed(0)}`
 }
 
-const formatPrice = (p: number) => {
-  if (!p) return '0.00'
-  if (p >= 1000) return p.toFixed(2)
-  if (p >= 1) return p.toFixed(4)
-  return p.toFixed(6)
-}
-
-export function BreakdownTables({ breakdown, symbol, className }: BreakdownTablesProps) {
+export function BreakdownTables({ breakdown, className }: BreakdownTablesProps) {
   const { zoneMode, setZoneMode, totalsMode, setTotalsMode } = useTrackerStore()
   const [activeTab, setActiveTab] = useState<TabType>(() => {
     if (typeof window !== 'undefined') {
@@ -58,7 +51,7 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
   }
 
   // Get long/short USD values from entry (zone-aware: hot uses long_usd/short_usd, all uses long_exposure/short_exposure)
-  const getLongShort = (d: any, mode: string = zoneMode): { long: number; short: number; net: number } => {
+  const getLongShort = (d: BreakdownEntry, mode: string = zoneMode): { long: number; short: number; net: number } => {
     if (mode === 'all') {
       const longExp = d.long_exposure || 0
       const shortExp = d.short_exposure || 0
@@ -154,9 +147,9 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
   ]
 
   // Merge multiple API size entries into one named entry
-  const mergeEquityEntries = (data: Record<string, any>): [string, any][] => {
+  const mergeEquityEntries = (data: Record<string, BreakdownEntry>): [string, BreakdownEntry][] => {
     return EQUITY_ORDER.map(({ name, keys }) => {
-      const merged: any = { count: 0, total_count: 0, long_count: 0, short_count: 0, long_usd: 0, short_usd: 0, net_usd: 0, total_value: 0, long_exposure: 0, short_exposure: 0, net_bias: 0, in_danger_pct: 0, avg_leverage: 0, top_wallets: [] }
+      const merged = { count: 0, total_count: 0, long_count: 0, short_count: 0, long_usd: 0, short_usd: 0, net_usd: 0, total_value: 0, long_exposure: 0, short_exposure: 0, net_bias: 0, in_danger_pct: 0, avg_leverage: 0, net_direction: "", top_wallets: [] as NonNullable<BreakdownEntry["top_wallets"]> }
       let totalWeight = 0
       keys.forEach(k => {
         const d = data[k]
@@ -183,7 +176,7 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
       const total = merged.long_exposure + merged.short_exposure
       merged.net_bias = total > 0 ? (merged.long_exposure / total) * 100 : 50
       merged.net_direction = merged.long_exposure > merged.short_exposure ? 'NET_LONG' : 'NET_SHORT'
-      return [name, merged] as [string, any]
+      return [name, merged] as [string, BreakdownEntry]
     })
   }
 
@@ -196,13 +189,13 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
 
     if (type === 'equity') {
       // Map dollar ranges to named categories with merges
-      allEntries = mergeEquityEntries(data).filter(([_, d]: [string, any]) => {
+      allEntries = mergeEquityEntries(data).filter(([, d]) => {
         if (zoneMode === 'all') return (d.total_count || d.count || 0) > 0
         return (d.count || 0) > 0 || (d.long_count || 0) > 0 || (d.short_count || 0) > 0
       })
     } else {
       // Use raw API keys directly, filter out empty entries based on zone mode
-      allEntries = Object.entries(data).filter(([_, d]: [string, any]) => {
+      allEntries = Object.entries(data).filter(([, d]) => {
         if (zoneMode === 'all') return (d.total_count || d.count || 0) > 0
         return (d.count || 0) > 0 || (d.long_count || 0) > 0 || (d.short_count || 0) > 0
       })
@@ -241,12 +234,12 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
             {sortedEntries.map(([label, entry]) => {
               const rowId = `${type}-${label}`
               const isExpanded = expandedRows.has(rowId)
-              const e = entry as any
+              const e = entry
               const longCount = zoneMode === 'all' ? Math.round((e.total_count || 0) * ((e.net_bias || 50) / 100)) : (e.long_count || 0)
               const shortCount = zoneMode === 'all' ? (e.total_count || 0) - Math.round((e.total_count || 0) * ((e.net_bias || 50) / 100)) : (e.short_count || 0)
               const ls = getLongShort(e)
               const dangerClass = (entry.in_danger_pct || 0) > 10 ? 'text-warning' : ''
-              const isSmartLabel = SMART_KEYS[type]?.some(k => k.toUpperCase() === label.toUpperCase())
+
               const isHLP = label.toUpperCase() === 'HLP'
               const displayLabel = isHLP ? `\u{1F3DB}\uFE0F ${label}` : label
 
@@ -277,7 +270,7 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
                   
                   {/* Expandable Wallet Details (matching old codebase format) */}
                   {isExpanded && entry.top_wallets && entry.top_wallets.length > 0 && (
-                    entry.top_wallets.slice(0, 5).map((w: any, idx) => {
+                    entry.top_wallets.slice(0, 5).map((w, idx) => {
                       const walletAddr = w.wallet || w.addr || ''
                       const hasAddr = walletAddr && walletAddr.length > 10
                       const pnlValue = w.pnl || 0
@@ -368,11 +361,11 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
     
     const sumEntries = (entries: [string, BreakdownEntry][]) => {
       let totalLong = 0, totalShort = 0, totalCount = 0
-      entries.forEach(([_, e]) => {
-        const ls = getLongShort(e as any)
+      entries.forEach(([, e]) => {
+        const ls = getLongShort(e)
         totalLong += ls.long
         totalShort += ls.short
-        const ea = e as any
+        const ea = e
         totalCount += zoneMode === 'all' ? (ea.total_count || ea.count || 0) : (ea.count ?? ((ea.long_count || 0) + (ea.short_count || 0)))
       })
       return { long: totalLong, short: totalShort, net: totalLong + totalShort, count: totalCount }
@@ -482,7 +475,7 @@ export function BreakdownTables({ breakdown, symbol, className }: BreakdownTable
       {(() => {
         const activeData = currentData || {}
         let derivedTotal = 0, derivedLevSum = 0, derivedLevCount = 0
-        Object.values(activeData).forEach((e: any) => {
+        Object.values(activeData).forEach((e) => {
           const cnt = e.count ?? ((e.long_count || 0) + (e.short_count || 0))
           derivedTotal += cnt
           if (e.avg_leverage && cnt > 0) { derivedLevSum += e.avg_leverage * cnt; derivedLevCount += cnt }

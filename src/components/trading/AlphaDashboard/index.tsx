@@ -11,11 +11,11 @@ import { StrongSignalBanner } from './StrongSignalBanner'
 import { BreakdownTables } from './BreakdownTables'
 import { PreyWallets } from './PreyWallets'
 import { PositionAlertsTable } from './PositionAlertsTable'
-import { PerpSignalsPanel } from './PerpSignalsPanel'
+
 import { OrderbookHeatmap } from './OrderbookHeatmap'
 
 export function AlphaDashboard() {
-  const { connectionState, currentData, reconnect, getTimeSinceUpdate } = useTrackerSSE()
+  const { connectionState, currentData, reconnect } = useTrackerSSE()
   const { 
     selectedSymbol, 
     setSelectedSymbol, 
@@ -236,8 +236,8 @@ export function AlphaDashboard() {
                       hot_zone_pct: currentData.breakdown?.hot_zone_pct || currentData.summary?.hot_zone_pct,
                       total_positions: currentData.breakdown?.total_positions || currentData.summary?.total_positions,
                       filtered_positions: currentData.breakdown?.filtered_positions || currentData.summary?.filtered_positions,
-                      avg_leverage: currentData.breakdown?.avg_leverage || (currentData as any).summary?.avg_leverage,
-                      coverage_pct: currentData.breakdown?.coverage_pct || (currentData as any).summary?.coverage_pct,
+                      avg_leverage: currentData.breakdown?.avg_leverage || currentData.summary?.avg_leverage,
+                      coverage_pct: currentData.breakdown?.coverage_pct || currentData.summary?.coverage_pct,
                     }} 
                     symbol={selectedSymbol} 
                   />

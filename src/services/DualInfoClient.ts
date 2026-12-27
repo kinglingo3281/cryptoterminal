@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/errorMessage'
 import * as hl from '@nktkas/hyperliquid';
 
 /**
@@ -10,7 +11,7 @@ import * as hl from '@nktkas/hyperliquid';
  * - Health check runs every 30s to detect remote node recovery
  * - When remote recovers, isUsingFallback becomes false and consumers resume 2s polling
  */
-export class DualInfoClient {
+class InfoRouter {
     private publicClient: hl.InfoClient;
     private remoteClient: hl.InfoClient | null;
     private useRemote: boolean = false;
@@ -31,32 +32,9 @@ export class DualInfoClient {
     ) {
         this.publicClient = publicClient;
         this.remoteClient = remoteClient;
-        this.useRemote = useRemote;
+        this.useRemote = useRemote && remoteClient !== null;
         this.suppressErrors = suppressErrors;
-        // Start with fallback = false, only enter fallback when remote fails
-        // If no remote configured, just use public with normal 2s polling
-        this.isUsingFallback = false;
-        
-        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-        console.log('[DUAL-INFO-CLIENT] 🚀 Initializing...');
-        if (remoteClient && useRemote) {
-            console.log('[DUAL-INFO-CLIENT] ✅ Mode: PRIVATE NODE (with public fallback)');
-            console.log('[DUAL-INFO-CLIENT] 📊 Primary: Private Node (2s polling)');
-            console.log('[DUAL-INFO-CLIENT] 🔄 Backup: Public API (15s polling + WS)');
-        } else if (remoteClient && !useRemote) {
-            console.log('[DUAL-INFO-CLIENT] ⚠️  Mode: FALLBACK (starting with public)');
-            console.log('[DUAL-INFO-CLIENT] 📊 Using: Public API (15s polling + WS)');
-        } else {
-            console.log('[DUAL-INFO-CLIENT] 🌐 Mode: PUBLIC API ONLY');
-            console.log('[DUAL-INFO-CLIENT] 📊 Using: Public API (2s polling)');
-        }
-        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-        
         this.setupRoutingMethods();
-        
-        if (this.remoteClient) {
-            this.startHealthCheck();
-        }
     }
     
     private setupRoutingMethods() {
@@ -83,14 +61,14 @@ export class DualInfoClient {
         
         // Create routing methods for remote node queries
         remoteNodeMethods.forEach(method => {
-            (this as any)[method] = async (...args: any[]) => {
+            const route = async (...args: unknown[]) => {
                 const startTime = Date.now();
                 
                 // When in fallback mode, skip remote and use public directly
                 if (this.isUsingFallback && this.publicClient) {
                     try {
-                        const result = await (this.publicClient as any)[method](...args);
-                        const duration = Date.now() - startTime;
+                        const result = await invoke(this.publicClient, method, args);
+
                         this.stats.public++;
                         return result;
                     } catch (error) {
@@ -105,8 +83,8 @@ export class DualInfoClient {
                 
                 try {
                     const client = this.useRemote ? this.remoteClient : this.publicClient;
-                    const result = await (client as any)[method](...args);
-                    const duration = Date.now() - startTime;
+                    const result = await invoke(client ?? this.publicClient, method, args);
+
                     
                     if (this.useRemote) {
                         this.stats.remote++;
@@ -136,9 +114,9 @@ export class DualInfoClient {
                         }
                         
                         try {
-                            const fallbackStart = Date.now();
-                            const result = await (this.publicClient as any)[method](...args);
-                            const fallbackDuration = Date.now() - fallbackStart;
+
+                            const result = await invoke(this.publicClient, method, args);
+
                             
                             this.stats.public++;
                             return result;
@@ -152,16 +130,17 @@ export class DualInfoClient {
                     throw error;
                 }
             };
+            Object.defineProperty(this, method, { value: route, configurable: true });
         });
         
         // Create methods that ALWAYS use public API
         publicApiMethods.forEach(method => {
-            (this as any)[method] = async (...args: any[]) => {
+            const route = async (...args: unknown[]) => {
                 const startTime = Date.now();
                 
                 try {
-                    const result = await (this.publicClient as any)[method](...args);
-                    const duration = Date.now() - startTime;
+                    const result = await invoke(this.publicClient, method, args);
+
                     this.stats.public++;
                     return result;
                 } catch (error) {
@@ -172,6 +151,7 @@ export class DualInfoClient {
                     throw error;
                 }
             };
+            Object.defineProperty(this, method, { value: route, configurable: true });
         });
     }
     
@@ -182,12 +162,12 @@ export class DualInfoClient {
         
         try {
             const start = Date.now();
-            await (this.remoteClient as any).meta();
+            await this.remoteClient.meta();
             const latency = Date.now() - start;
             
             return { healthy: true, latency };
-        } catch (error: any) {
-            return { healthy: false, reason: error.message };
+        } catch (error) {
+            return { healthy: false, reason: errorMessage(error) };
         }
     }
     
@@ -229,7 +209,6 @@ export class DualInfoClient {
         
         this.isUsingFallback = false;
         this.consecutiveFailures = 0;
-        console.log('[DUAL-INFO-CLIENT] EXITING FALLBACK MODE - Remote node recovered, resuming 2s polling');
         
         this.stopHealthCheck();
         
@@ -246,23 +225,15 @@ export class DualInfoClient {
     private startHealthCheck() {
         if (this.healthCheckInterval) return;
         
-        console.log('[DUAL-INFO-CLIENT] Starting health check interval (every 30s)');
         
         this.healthCheckInterval = setInterval(async () => {
             try {
                 const health = await this.healthCheck();
-                if (health.healthy) {
-                    console.log(`[DUAL-INFO-CLIENT] Health check: Remote node RECOVERED (latency: ${health.latency}ms)`);
-                    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-                    console.log('[DUAL-INFO-CLIENT] ✅ SWITCHING BACK TO PRIVATE NODE');
-                    console.log('[DUAL-INFO-CLIENT] 🟢 Private node recovered and healthy');
-                    console.log('[DUAL-INFO-CLIENT] 🔄 Now using: Private Node');
-                    console.log('[DUAL-INFO-CLIENT] ⏱️  Polling interval: 2s (fast)');
-                    console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+                if (health.healthy && this.healthCheckInterval) {
                     this.consecutiveFailures = 0;
                     this.exitFallbackMode();
                 }
-            } catch (e) {
+            } catch {
                 // Silent health check failure
             }
         }, 30000);
@@ -285,5 +256,14 @@ export class DualInfoClient {
     }
 }
 
-// Type augmentation for methods
-export interface DualInfoClient extends hl.InfoClient {}
+
+function invoke(client: hl.InfoClient, method: string, args: unknown[]): Promise<unknown> {
+    const handler = Reflect.get(client, method)
+    if (typeof handler !== 'function') throw new Error('Unsupported method: ' + method)
+    return Reflect.apply(handler, client, args)
+}
+type RoutedMethod = 'clearinghouseState' | 'spotClearinghouseState' | 'openOrders' | 'meta' |
+    'perpDexs' | 'spotMeta' | 'exchangeStatus' | 'maxBuilderFee' | 'l2Book' | 'allMids' |
+    'candleSnapshot' | 'userFillsByTime' | 'referral'
+export type DualInfoClient = InfoRouter & Pick<hl.InfoClient, RoutedMethod>
+export const DualInfoClient = InfoRouter as new (...args: ConstructorParameters<typeof InfoRouter>) => DualInfoClient

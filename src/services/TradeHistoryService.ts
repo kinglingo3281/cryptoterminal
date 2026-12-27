@@ -1,3 +1,4 @@
+import type { Fill } from "@/types/exchange"
 import type { TradeHistoryFill, TradeHistoryCache, TradeHistoryStats } from '@/types/trade-history'
 
 export class TradeHistoryService {
@@ -58,7 +59,7 @@ export class TradeHistoryService {
   }
 
   static async fetchNewFills(
-    infoClient: any,
+    infoClient: Pick<import('@nktkas/hyperliquid').InfoClient, 'userFillsByTime' | 'userFills'>,
     userAddress: string,
     cache: TradeHistoryCache | null
   ): Promise<{ newFills: TradeHistoryFill[]; hasMore: boolean }> {
@@ -111,7 +112,7 @@ export class TradeHistoryService {
   }
 
   static async fullRefresh(
-    infoClient: any,
+    infoClient: Pick<import('@nktkas/hyperliquid').InfoClient, 'userFillsByTime' | 'userFills'>,
     userAddress: string
   ): Promise<TradeHistoryFill[]> {
     try {
@@ -135,7 +136,7 @@ export class TradeHistoryService {
     }
   }
 
-  private static normalizeFills(apiFills: any[]): TradeHistoryFill[] {
+  private static normalizeFills(apiFills: Fill[]): TradeHistoryFill[] {
     return apiFills.map(fill => ({
       tid: Number(fill.tid),
       time: Number(fill.time),

@@ -16,7 +16,7 @@ async function hashToken(token: string): Promise<string> {
 }
 
 // Validate bot token and return user info
-async function validateBotToken(authHeader: string, supabase: any) {
+async function validateBotToken(authHeader: string, supabase: ReturnType<typeof createClient>) {
   let rawToken = authHeader;
   if (authHeader.toLowerCase().startsWith('bearer ')) {
     rawToken = authHeader.substring(7);
@@ -113,7 +113,7 @@ serve(async (req) => {
     const hlData = await hlResponse.json();
     
     // Format response based on endpoint type
-    let responseData: any = {};
+    let responseData: Record<string, unknown> = {};
     
     if (endpoint === 'account') {
       const marginSummary = hlData.marginSummary || {};
@@ -134,8 +134,8 @@ serve(async (req) => {
       };
     } else if (endpoint === 'positions') {
       const positions = (hlData.assetPositions || [])
-        .filter((p: any) => parseFloat(p.position?.szi || '0') !== 0)
-        .map((p: any) => ({
+        .filter((p: { position: {coin:string;szi:string;entryPx:string;unrealizedPnl:string;leverage?:{value:string};liquidationPx?:string} }) => parseFloat(p.position?.szi || '0') !== 0)
+        .map((p: { position: {coin:string;szi:string;entryPx:string;unrealizedPnl:string;leverage?:{value:string};liquidationPx?:string} }) => ({
           asset: p.position.coin,
           size: Math.abs(parseFloat(p.position.szi || '0')),
           side: parseFloat(p.position.szi || '0') > 0 ? 'LONG' : 'SHORT',
@@ -154,7 +154,7 @@ serve(async (req) => {
       });
       const ordersData = await ordersResponse.json();
       
-      const orders = (ordersData || []).map((o: any) => ({
+      const orders = (ordersData || []).map((o: {oid:number;coin:string;side:string;sz:string;limitPx:string;reduceOnly:boolean}) => ({
         oid: o.oid,
         asset: o.coin,
         side: o.side === 'B' ? 'BUY' : 'SELL',
@@ -164,7 +164,7 @@ serve(async (req) => {
       }));
       responseData = { orders };
     } else if (endpoint === 'history') {
-      const fills = (hlData || []).slice(0, 100).map((f: any) => ({
+      const fills = (hlData || []).slice(0, 100).map((f: {tid:number;time:number;coin:string;side:string;px:string;sz:string;closedPnl:string;fee:string}) => ({
         tid: f.tid,
         time: f.time,
         asset: f.coin,
@@ -184,7 +184,7 @@ serve(async (req) => {
       });
       const spotData = await spotResponse.json();
       
-      const balances = (spotData?.balances || []).map((b: any) => ({
+      const balances = (spotData?.balances || []).map((b: {coin:string; total:string; hold:string}) => ({
         coin: b.coin,
         total: parseFloat(b.total || '0'),
         hold: parseFloat(b.hold || '0'),

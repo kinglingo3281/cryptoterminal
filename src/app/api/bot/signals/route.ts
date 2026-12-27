@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Get Signals
  * GET /api/bot/signals - Returns cached trade signals with full filtering
@@ -99,17 +100,17 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
       }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] GET /signals error:', error)
     
     // Determine status code based on error
     let statusCode = 500
-    if (error.message.includes('Authorization') || error.message.includes('token')) {
+    if (errorMessage(error).includes('Authorization') || errorMessage(error).includes('token')) {
       statusCode = 401
     }
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
+      { success: false, error: errorMessage(error) || 'Internal server error' },
       { status: statusCode }
     )
   }

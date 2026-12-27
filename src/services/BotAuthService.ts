@@ -35,8 +35,8 @@ export class BotAuthService {
   private static async supabaseQuery(
     table: string,
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
-    params?: { select?: string; filter?: string; body?: any; id?: string }
-  ): Promise<any> {
+    params?: { select?: string; filter?: string; body?: unknown; id?: string }
+  ) {
     let url = `${SUPABASE_URL}/rest/v1/${table}`
     
     if (params?.filter) {
@@ -224,7 +224,7 @@ export class BotAuthService {
       select: 'id,user_id,label,permissions,created_at,expires_at,last_used_at,is_revoked'
     })
     
-    return (tokens || []).map((t: any) => ({
+    return (tokens || []).map((t: Omit<import('@/types/bot-api').BotToken, 'token_hash'>) => ({
       id: t.id,
       user_id: t.user_id,
       token_hash: '***hidden***',
@@ -275,7 +275,7 @@ export class BotAuthService {
         },
         body: JSON.stringify({ last_used_at: new Date().toISOString() })
       })
-    } catch (error) {
+    } catch {
       // Non-critical - don't throw
     }
   }
@@ -285,7 +285,7 @@ export class BotAuthService {
    */
   private static async verifyPrivyAndGetUserData(privyToken: string): Promise<{
     user: { id: string; privy_id: string; email?: string; wallet_address?: string }
-    api_keys: { [key: string]: { apiKey: string; [key: string]: any } }
+    api_keys: { [key: string]: { apiKey: string; [key: string]: unknown } }
   }> {
     const response = await fetch(`${SUPABASE_URL}/functions/v1/get-user-data`, {
       method: 'GET',

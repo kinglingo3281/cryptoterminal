@@ -44,9 +44,9 @@ export function NewsSection() {
     
     // Initial load + polling every 90 seconds
     useEffect(() => {
-        loadNews()
+        const first = setTimeout(loadNews, 0)
         const interval = setInterval(loadNews, 90_000)
-        return () => clearInterval(interval)
+        return () => { clearTimeout(first); clearInterval(interval) }
     }, [])
     
     // Loading state

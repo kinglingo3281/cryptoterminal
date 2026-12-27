@@ -1,3 +1,4 @@
+import { errorMessage, errorCode } from '@/utils/errorMessage'
 import * as hl from '@nktkas/hyperliquid'
 import type { WalletClient } from 'viem'
 
@@ -32,7 +33,7 @@ export class WithdrawService {
       // Create ExchangeClient with user's wallet (signs the EIP-712 withdrawal request)
       const hlClient = new hl.ExchangeClient({
         transport,
-        wallet: walletClient as any
+        wallet: walletClient as unknown as import('@/types/exchange').ExchangeWallet
       })
 
       // Initiate withdrawal - sends USDC back to user's Arbitrum address
@@ -43,27 +44,27 @@ export class WithdrawService {
 
       console.log('[Withdraw] Response:', response)
 
-      const responseData = response as any
+      const responseData = response
 
       if (responseData && responseData.status === 'ok') {
         return { success: true }
       } else {
         return {
           success: false,
-          error: responseData?.response || 'Withdrawal failed'
+          error: 'Withdrawal failed'
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[Withdraw] Error:', error)
 
       let errorMsg = 'Withdrawal failed'
 
-      if (error.message?.includes('User rejected') || error.code === 4001) {
+      if (errorMessage(error)?.includes('User rejected') || errorCode(error) === 4001) {
         errorMsg = 'Transaction rejected by user'
-      } else if (error.message?.includes('insufficient')) {
+      } else if (errorMessage(error)?.includes('insufficient')) {
         errorMsg = 'Insufficient balance for withdrawal'
-      } else if (error.message) {
-        errorMsg = error.message
+      } else if (errorMessage(error)) {
+        errorMsg = errorMessage(error)
       }
 
       return {

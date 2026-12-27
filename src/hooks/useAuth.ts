@@ -129,7 +129,7 @@ export function useAuth() {
   async function addAPIKey(
     provider: string,
     label: string,
-    credentials: Record<string, any>
+    credentials: Record<string, unknown>
   ) {
     try {
       const token = await getAccessToken();

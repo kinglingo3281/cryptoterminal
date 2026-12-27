@@ -1,4 +1,5 @@
 'use client'
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
@@ -136,7 +137,7 @@ export function StrongSignalBanner({ perpSignals, symbol, entryPrice, tradeSize,
 
   // Fetch ATR-based TP/SL when signal or price changes
   useEffect(() => {
-    if ((!strongSignal && !parsedFollowFade) || !entryPrice || entryPrice <= 0) return
+    if ((!strongSignal && !parsedFollowFade?.direction) || !entryPrice || entryPrice <= 0) return
 
     const fetchTPSL = async () => {
       try {
@@ -146,7 +147,7 @@ export function StrongSignalBanner({ perpSignals, symbol, entryPrice, tradeSize,
           sl: atrService.roundPrice(result.sl, entryPrice),
           atrPct: result.atrPct
         })
-      } catch (error) {
+      } catch {
         // Fallback to 2%
         const fallbackPct = 0.02
         setTpsl({
@@ -185,7 +186,7 @@ export function StrongSignalBanner({ perpSignals, symbol, entryPrice, tradeSize,
         source: label.toLowerCase()
       }
 
-      const result = await executeQuickTrade(tradeSignal as any, tradeSize, true, {
+      const result = await executeQuickTrade(tradeSignal, tradeSize, true, {
         enableChase: true,
         autoSlTp: true,
         tpPrice: tpPrice,
@@ -198,9 +199,9 @@ export function StrongSignalBanner({ perpSignals, symbol, entryPrice, tradeSize,
         console.error('[StrongSignal] Trade failed:', result.error)
         toast.error(`Trade failed: ${result.error}`)
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[StrongSignal] Trade error:', error)
-      toast.error(error.message)
+      toast.error(errorMessage(error))
     } finally {
       setIsTrading(false)
     }

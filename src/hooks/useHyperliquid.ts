@@ -3,7 +3,7 @@ import { hyperliquid } from '../services/hyperliquid';
 
 export function useHyperliquid() {
     const [isConnected, setIsConnected] = useState(false);
-    const [prices, setPrices] = useState<Record<string, number>>({});
+
 
     useEffect(() => {
         // Init logic, maybe fetch initial metadata

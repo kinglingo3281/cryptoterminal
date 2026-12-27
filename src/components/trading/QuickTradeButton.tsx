@@ -21,11 +21,9 @@ const generateArcPath = (angle: number, length: number, variation: number) => {
     
     // Number of zigzag segments (3-5 for lightning effect)
     const segments = 3 + Math.floor(Math.random() * 3);
-    const segmentLength = length / segments;
+
     
     let path = `M ${centerX} ${centerY}`;
-    let currentX = centerX;
-    let currentY = centerY;
     
     for (let i = 0; i < segments; i++) {
         // Progress along the main angle direction
@@ -41,8 +39,6 @@ const generateArcPath = (angle: number, length: number, variation: number) => {
         const nextY = targetY + Math.sin(perpAngle) * zigzagOffset;
         
         path += ` L ${nextX} ${nextY}`;
-        currentX = nextX;
-        currentY = nextY;
     }
     
     return path;
@@ -139,7 +135,7 @@ export function QuickTradeButton({ signal, onClick, isOnCooldown = false }: Quic
                         viewBox="0 0 24 24"
                         style={{ filter: 'drop-shadow(0 0 2px currentColor)' }}
                     >
-                        {arcs.map((arc, i) => (
+                        {arcs.map((arc) => (
                             <motion.path
                                 key={`${arc.id}-${isClicked ? 'click' : 'hover'}`}
                                 d={arc.path}

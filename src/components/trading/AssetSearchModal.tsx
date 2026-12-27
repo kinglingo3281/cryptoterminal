@@ -1,5 +1,6 @@
 "use client"
 
+import Image from 'next/image'
 import { useState, useEffect, useRef, useCallback } from "react"
 import { Search, ArrowUpDown, ArrowUp, ArrowDown, Download, Upload, RefreshCw, X, Settings, Expand, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -74,7 +75,7 @@ function formatVolume(vol: number): string {
 
 export function AssetSearchModal({ isOpen, onClose, onSelect, onCommand }: AssetSearchModalProps) {
     const [searchTerm, setSearchTerm] = useState("")
-    const [activeTab, setActiveTab] = useState<'assets' | 'wallets'>('assets')
+
     const [sortKey, setSortKey] = useState<SortKey>('volumeNum')
     const [sortDir, setSortDir] = useState<SortDir>('desc')
     const [assets, setAssets] = useState<Asset[]>([])
@@ -94,7 +95,7 @@ export function AssetSearchModal({ isOpen, onClose, onSelect, onCommand }: Asset
 
         const fetchAssets = async () => {
             // Only show loading spinner if we don't have assets yet (cold start)
-            if (assets.length === 0) setLoading(true)
+            setLoading(true)
             try {
                 const data = await hyperliquid.getAllAssets()
                 const transformedAssets: Asset[] = data
@@ -364,7 +365,7 @@ export function AssetSearchModal({ isOpen, onClose, onSelect, onCommand }: Asset
                         <Shortcut label="Quick Open" keys={['⌘', 'K']} />
                     </div>
                     <div className="flex items-center opacity-80 hover:opacity-100 transition-opacity">
-                        <img src="/evlogo-short-green.svg" alt="EV Logo" className="h-6 w-auto" />
+                        <Image unoptimized width={32} height={32} src="/evlogo-short-green.svg" alt="EV Logo" className="h-6 w-auto" />
                     </div>
                 </div>
             </div>
@@ -427,11 +428,11 @@ function AssetItem({ asset, isSelected, onClick }: { asset: Asset, isSelected: b
             <div className="flex-[2] flex items-center gap-3">
                 <div className="h-7 w-7 rounded-full bg-white/5 flex items-center justify-center shrink-0 overflow-hidden relative">
                     {asset.displayName === "HYPE" ? (
-                        <img src="/HYPE.svg" alt="HYPE" className="w-full h-full object-cover p-[3px]" />
+                        <Image unoptimized width={32} height={32} src="/HYPE.svg" alt="HYPE" className="w-full h-full object-cover p-[3px]" />
                     ) : (
                         <>
                             {!allFailed && (
-                                <img
+                                <Image unoptimized width={32} height={32}
                                     src={sources[srcIndex]}
                                     alt={asset.displayName}
                                     className="w-full h-full object-cover"

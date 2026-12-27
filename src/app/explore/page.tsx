@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
+import React, { useState, useEffect, useMemo, useRef } from "react"
 import { cn } from "@/lib/utils"
 import { ChevronUp, ChevronDown, ChevronRight, Star, Users, Copy, ExternalLink, LucideIcon, Loader2, Wallet, Clock, Target, AlertTriangle } from "lucide-react"
 import { exploreService, type ExploreData, type ExploreWallet } from "@/services/ExploreService"
@@ -121,11 +121,11 @@ export default function ExplorePage() {
         if (wallets.length === 0) return
         
         const prevOrder = prevWalletOrderRef.current
-        const currentAddresses = new Set(wallets.map(w => w.address))
+
         const newAddrs = new Set<string>()
         
         // Find wallets that weren't in previous list
-        wallets.forEach((w, idx) => {
+        wallets.forEach((w) => {
             if (!prevOrder.has(w.address)) {
                 newAddrs.add(w.address)
             }
@@ -138,10 +138,10 @@ export default function ExplorePage() {
         
         // Set new wallets for animation
         if (newAddrs.size > 0 && prevOrder.size > 0) {
-            setNewWallets(newAddrs)
+            const frame = requestAnimationFrame(() => setNewWallets(newAddrs))
             // Clear highlight after animation
             const timer = setTimeout(() => setNewWallets(new Set()), 2000)
-            return () => clearTimeout(timer)
+            return () => { cancelAnimationFrame(frame); clearTimeout(timer) }
         }
     }, [wallets])
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useMemo, useCallback } from "react"
-import { TrendingUp, TrendingDown, RefreshCw, BarChart3, DollarSign, Activity, Wallet, AlertTriangle } from "lucide-react"
+import { TrendingUp, TrendingDown, RefreshCw, BarChart3, Activity, Wallet, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { hyperliquid } from "@/services/hyperliquid"
 import { useUserStore } from "@/store/useUserStore"
@@ -49,10 +49,6 @@ function formatUsd(value: number, compact = false): string {
     }
     const sign = value < 0 ? "-" : ""
     return `${sign}$${Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
-function formatPercent(value: number): string {
-    return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`
 }
 
 function MiniAreaChart({
@@ -159,7 +155,7 @@ function VolumeBarChart({ dailyVolumes }: { dailyVolumes: { date: string; volume
 export function PerformancePanel() {
     const walletAddress = useUserStore((s) => s.user?.wallet_address)
     const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>("week")
-    const [portfolioRaw, setPortfolioRaw] = useState<any>(null)
+    const [portfolioRaw, setPortfolioRaw] = useState<[string,PortfolioData][] | null>(null)
     const [equity, setEquity] = useState<EquityData | null>(null)
     const [fees, setFees] = useState<FeeData | null>(null)
     const [loading, setLoading] = useState(true)
@@ -235,7 +231,7 @@ export function PerformancePanel() {
             }
 
             setFees({ perpTaker, perpMaker, spotTaker, spotMaker, volume14d, dailyVolumes })
-        } catch (e: any) {
+        } catch (e) {
             console.error("[PerformancePanel] Error fetching data:", e)
             setError("Failed to load performance data")
         } finally {

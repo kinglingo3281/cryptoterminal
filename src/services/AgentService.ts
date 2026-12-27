@@ -1,3 +1,4 @@
+import { errorMessage, errorCode } from '@/utils/errorMessage'
 import * as hl from '@nktkas/hyperliquid'
 import type { WalletClient } from 'viem'
 import { Wallet } from 'ethers'
@@ -38,7 +39,7 @@ export class AgentService {
       // Step 3: Create ExchangeClient with user's wallet
       const hlClient = new hl.ExchangeClient({
         transport,
-        wallet: walletClient as any // Type compatibility - viem WalletClient works with hl.ExchangeClient
+        wallet: walletClient as unknown as import('@/types/exchange').ExchangeWallet // Type compatibility - viem WalletClient works with hl.ExchangeClient
       })
 
       // Step 4: Approve the agent on Hyperliquid (user signs this TX)
@@ -51,7 +52,7 @@ export class AgentService {
       console.log('[AgentService] Approval response:', response)
 
       // Type-safe response handling
-      const responseData = response as any
+      const responseData = response
 
       if (responseData && responseData.status === 'ok') {
         console.log('[AgentService] Agent created successfully!')
@@ -62,18 +63,18 @@ export class AgentService {
           agentAddress: agentWallet.address
         }
       } else {
-        const errorMsg = responseData?.response?.data?.statuses?.[0]?.error || 'Agent approval failed'
+        const errorMsg = 'Agent approval failed'
         console.error('[AgentService] Approval failed:', errorMsg)
         return {
           success: false,
           error: errorMsg
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[AgentService] Error:', error)
       
       // Handle user rejection
-      if (error.message?.includes('User rejected') || error.code === 4001) {
+      if (errorMessage(error)?.includes('User rejected') || errorCode(error) === 4001) {
         return {
           success: false,
           error: 'Transaction rejected by user'
@@ -82,7 +83,7 @@ export class AgentService {
       
       return {
         success: false,
-        error: error.message || 'Unknown error occurred'
+        error: errorMessage(error) || 'Unknown error occurred'
       }
     }
   }

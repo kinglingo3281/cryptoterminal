@@ -1,4 +1,5 @@
 export interface TradeSignal {
+    _accumulatedAt?: number
     id: string
     asset: string
     direction: 'long' | 'short'
@@ -28,4 +29,3 @@ export interface OpenOrder {
     price: number
     oid: number
 }
-

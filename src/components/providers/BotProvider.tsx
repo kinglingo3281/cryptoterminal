@@ -59,29 +59,7 @@ export function BotProvider({ children }: BotProviderProps) {
     const lastInitRef = useRef<{ privateKey: string | null; publicAddress: string | null } | null>(null)
     const exchClientRef = useRef<hl.ExchangeClient | null>(null)
     
-    const {
-        // Auto Trade
-        autoTradeEnabled,
-        // Cancel Bot
-        cancelBotEnabled,
-        cancelTimeout,
-        cancelLimitOnly,
-        // SL/TP Bot
-        sltpBotEnabled,
-        autoSlEnabled,
-        autoTpEnabled,
-        defaultSlPercent,
-        defaultTpPercent,
-        // Trailing SL Bot
-        trailingSLEnabled,
-        trailingProfitTrigger,
-        trailingMode,
-        // MM Bot
-        mmBotEnabled,
-        mmPricingMode,
-        mmPairSettings,
-        addLog
-    } = useAutomationStore()
+    const { autoTradeEnabled, cancelBotEnabled, cancelTimeout, cancelLimitOnly, sltpBotEnabled, autoSlEnabled, autoTpEnabled, defaultSlPercent, defaultTpPercent, trailingSLEnabled, trailingProfitTrigger, trailingMode, mmBotEnabled, mmPricingMode, mmPairSettings } = useAutomationStore()
 
     // Get API key from user store (same source as QuickTrade)
     const { apiKeys, user } = useUserStore()

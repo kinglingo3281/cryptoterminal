@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Get Trade History
  * GET /api/bot/history - Returns user's trade history (fills)
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
     let fills: BotFill[] = []
     
     if (apiFills && Array.isArray(apiFills)) {
-      fills = apiFills.map((fill: any) => {
+      fills = apiFills.map((fill) => {
         const side = fill.side === 'B' ? 'BUY' : 'SELL'
         const startPos = parseFloat(fill.startPosition || '0')
         const size = parseFloat(fill.sz || '0')
@@ -111,16 +112,16 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
       }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] GET /history error:', error)
     
     let statusCode = 500
-    if (error.message.includes('Authorization') || error.message.includes('token')) {
+    if (errorMessage(error).includes('Authorization') || errorMessage(error).includes('token')) {
       statusCode = 401
     }
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
+      { success: false, error: errorMessage(error) || 'Internal server error' },
       { status: statusCode }
     )
   }

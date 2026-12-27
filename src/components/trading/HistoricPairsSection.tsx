@@ -51,7 +51,7 @@ export function HistoricPairsSection({ positions }: HistoricPairsSectionProps) {
     const longPositions = new Set(positions.filter(p => p.side === 'LONG').map(p => p.coin))
     const shortPositions = new Set(positions.filter(p => p.side === 'SHORT').map(p => p.coin))
 
-    history.pairs.forEach((pair: any) => {
+    history.pairs.forEach((pair) => {
       if (pair.status !== 'ACTIVE') return
 
       const longExists = longPositions.has(pair.longSymbol)
@@ -68,7 +68,7 @@ export function HistoricPairsSection({ positions }: HistoricPairsSectionProps) {
       FundingService.saveHistory(history)
     }
 
-    const active = history.pairs.filter((p: any) => p.status === 'ACTIVE')
+    const active = history.pairs.filter((p) => p.status === 'ACTIVE')
     setActivePairs(active)
   }, [positions])
 
@@ -79,7 +79,7 @@ export function HistoricPairsSection({ positions }: HistoricPairsSectionProps) {
 
       try {
         const history = FundingService.loadHistory()
-        const active = history.pairs.filter((p: any) => p.status === 'ACTIVE')
+        const active = history.pairs.filter((p) => p.status === 'ACTIVE')
 
         if (active.length === 0) return
 
@@ -105,7 +105,7 @@ export function HistoricPairsSection({ positions }: HistoricPairsSectionProps) {
           FundingService.saveHistory(history)
         }
 
-        setActivePairs(history.pairs.filter((p: any) => p.status === 'ACTIVE'))
+        setActivePairs(history.pairs.filter((p) => p.status === 'ACTIVE'))
       } finally {
         verifierRef.current = false
       }

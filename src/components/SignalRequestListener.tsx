@@ -8,7 +8,7 @@
 import { useSignalRequestListener } from '@/hooks/useSignalRequestListener'
 
 export function SignalRequestListener() {
-  const { isListening, signalCount } = useSignalRequestListener()
+  useSignalRequestListener()
   
   // Silent component - no UI, just runs the hook
   // Uncomment for debugging:

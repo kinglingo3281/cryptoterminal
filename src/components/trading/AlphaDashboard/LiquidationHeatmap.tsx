@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { useTrackerStore } from '@/store/useTrackerStore'
+
 import type { SymbolData, LiquidationLevel } from '@/store/useTrackerStore'
 import { ExternalLink } from 'lucide-react'
 
@@ -35,7 +35,7 @@ const getConcentrationIcon = (conc?: string, top1Pct?: number) => {
 }
 
 export function LiquidationHeatmap({ data, price }: LiquidationHeatmapProps) {
-  const { totalsMode } = useTrackerStore()
+
   const [showCount, setShowCount] = useState(5)
   const [expandedLiqRow, setExpandedLiqRow] = useState<string | null>(null)
 
@@ -67,9 +67,9 @@ export function LiquidationHeatmap({ data, price }: LiquidationHeatmapProps) {
 
   const renderRow = (liq: LiquidationLevel, type: 'long' | 'short', idx: number) => {
     if (!liq) return null
-    const liqPrice = Number((liq as any).price_bucket || liq.price) || 0
+    const liqPrice = Number(liq.price_bucket || liq.price) || 0
     const value = liq.total_value || 0
-    const count = (liq as any).count || liq.top_wallets?.length || 0
+    const count = liq.count || liq.top_wallets?.length || 0
     const distPct = price > 0 && liqPrice > 0 ? Math.abs((liqPrice - price) / price) * 100 : 0
     const barWidth = maxValue > 0 ? (value / maxValue) * 100 : 0
     const isLong = type === 'long'

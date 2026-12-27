@@ -5,7 +5,7 @@ export class FundingService {
     const allAssets: FundingAsset[] = []
 
     // Dynamically fetch all DEXs (null = main, others = HIP-3)
-    let dexes: Array<string | null> = [null]
+    const dexes: Array<string | null> = [null]
     try {
       const dexListRes = await fetch('https://api.hyperliquid.xyz/info', {
         method: 'POST',
@@ -18,13 +18,13 @@ export class FundingService {
           if (d !== null && d?.name) dexes.push(d.name)
         }
       }
-    } catch (e) {
+    } catch {
       console.warn('[FundingService] Failed to fetch perpDexs, using main only')
     }
 
     for (const dex of dexes) {
       try {
-        const payload: any = { type: 'metaAndAssetCtxs' }
+        const payload: {type: string; dex?: string} = { type: 'metaAndAssetCtxs' }
         if (dex) payload.dex = dex
 
         const response = await fetch('https://api.hyperliquid.xyz/info', {
@@ -57,7 +57,7 @@ export class FundingService {
             })
           }
         }
-      } catch (e) {
+      } catch {
         console.warn(`[FundingService] Failed to fetch ${dex || 'main'} DEX rates`)
       }
     }
@@ -153,7 +153,7 @@ export class FundingService {
     return `${mins}:${secs.toString().padStart(2, '0')}`
   }
 
-  static loadHistory(): { version: number; pairs: any[] } {
+  static loadHistory(): { version: number; pairs: import('@/types/funding').FundingPairHistory[] } {
     try {
       const raw = localStorage.getItem('fundingPairHistory')
       if (!raw) return { version: 1, pairs: [] }
@@ -168,7 +168,7 @@ export class FundingService {
     }
   }
 
-  static saveHistory(history: { version: number; pairs: any[] }): void {
+  static saveHistory(history: { version: number; pairs: import('@/types/funding').FundingPairHistory[] }): void {
     try {
       localStorage.setItem('fundingPairHistory', JSON.stringify(history))
     } catch (error) {

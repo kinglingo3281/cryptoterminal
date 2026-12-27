@@ -40,25 +40,22 @@ export function useSpotPricesWebSocket() {
         
         clientRef.current.allMids(
           {},
-          (data: any) => {
+          (data: {mids?:Record<string,string>}) => {
             if (!mounted) return;
             
             if (data?.mids) {
               const prices: Record<string, number> = {};
-              let count = 0;
               
               for (const [asset, price] of Object.entries(data.mids)) {
                 const parsedPrice = parseFloat(price as string);
                 if (!isNaN(parsedPrice)) {
                   prices[asset] = parsedPrice;
-                  count++;
                 }
               }
               
               useSpotPricesStore.getState().setPrices(prices);
               useSpotPricesStore.getState().setConnected(true);
               
-              // console.log(`[SPOT-PRICES-WS] Updated ${count} asset prices`);
             }
           }
         );

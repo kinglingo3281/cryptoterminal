@@ -45,7 +45,7 @@ export function PreyWallets({ fragileWallets, symbol }: PreyWalletsProps) {
     )
   }
 
-  const wallets = fragileWallets.wallets as any[]
+  const wallets = fragileWallets.wallets
 
   const handleSort = (col: typeof sortCol) => {
     if (sortCol === col) setSortDesc(!sortDesc)
@@ -53,7 +53,7 @@ export function PreyWallets({ fragileWallets, symbol }: PreyWalletsProps) {
   }
 
   // Extract values using actual API field names
-  const getVal = (w: any, col: string) => {
+  const getVal = (w: import('@/store/useTrackerStore').FragileWallet, col: string) => {
     const acctVal = w.account_value || 0
     const notional = w.total_notional || 0
     switch (col) {
@@ -71,7 +71,7 @@ export function PreyWallets({ fragileWallets, symbol }: PreyWalletsProps) {
     return sortDesc ? bVal - aVal : aVal - bVal
   })
 
-  const SortButton = ({ col, label }: { col: typeof sortCol; label: string }) => (
+  const renderSortButton = ({ col, label }: { col: typeof sortCol; label: string }) => (
     <button
       onClick={() => handleSort(col)}
       className={cn(
@@ -88,10 +88,10 @@ export function PreyWallets({ fragileWallets, symbol }: PreyWalletsProps) {
       {/* Sort Controls */}
       <div className="flex items-center gap-4 px-4 py-2 border-b border-border bg-background/30">
         <span className="text-xs text-muted-foreground">Sort:</span>
-        <SortButton col="pnl" label="PnL" />
-        <SortButton col="stress" label="Stress" />
-        <SortButton col="leverage" label="Leverage" />
-        <SortButton col="holding" label="Hold Time" />
+        {renderSortButton({ col: 'pnl', label: 'PnL' })}
+        {renderSortButton({ col: 'stress', label: 'Stress' })}
+        {renderSortButton({ col: 'leverage', label: 'Leverage' })}
+        {renderSortButton({ col: 'holding', label: 'Hold Time' })}
       </div>
 
       {/* Wallet Table */}
@@ -111,7 +111,7 @@ export function PreyWallets({ fragileWallets, symbol }: PreyWalletsProps) {
             </tr>
           </thead>
           <tbody>
-            {sorted.slice(0, 20).map((w: any, idx: number) => {
+            {sorted.slice(0, 20).map((w, idx: number) => {
               const addr = w.wallet || ''
               const label = w.label || ''
               const acctVal = w.account_value || 0
@@ -122,7 +122,7 @@ export function PreyWallets({ fragileWallets, symbol }: PreyWalletsProps) {
               const stress = w.margin_usage_pct || 0
               const positions = w.positions || []
               const primaryPos = positions.length > 0
-                ? positions.reduce((best: any, p: any) => (Math.abs(p.notional || 0) > Math.abs(best.notional || 0) ? p : best), positions[0])
+                ? positions.reduce((best, p) => (Math.abs(p.notional || 0) > Math.abs(best.notional || 0) ? p : best), positions[0])
                 : null
               const side = primaryPos?.side || (w.net_position >= 0 ? 'LONG' : 'SHORT')
               const sym = primaryPos?.coin || symbol
@@ -168,7 +168,7 @@ export function PreyWallets({ fragileWallets, symbol }: PreyWalletsProps) {
                     <tr>
                       <td colSpan={9} className="p-0">
                         <div className="bg-background/50 px-6 py-2 text-xs space-y-1.5">
-                          {positions.length > 0 ? positions.map((p: any, pIdx: number) => (
+                          {positions.length > 0 ? positions.map((p, pIdx: number) => (
                             <div key={pIdx} className="flex items-center gap-3 flex-wrap">
                               <span className="font-medium text-foreground">{p.coin}</span>
                               <span className={cn("font-mono", p.side === 'LONG' ? 'text-primary' : 'text-destructive')}>

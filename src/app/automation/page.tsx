@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
-import { HelpCircle, LayoutDashboard, Zap, XCircle, Target, TrendingUp, Activity, Power, Settings, Ban, Terminal, Trash2, ArrowUpDown, Filter, Download, Search, Radio } from "lucide-react"
+import { Zap, XCircle, Target, TrendingUp, Activity, Ban, Terminal, Trash2, ArrowUpDown, Filter, Download, Search, Radio } from "lucide-react"
 import { AISignals } from "@/components/trading/AISignals"
 import { cn } from "@/lib/utils"
 import { useAutomationStore, LogEntry } from "@/store/useAutomationStore"
@@ -574,7 +574,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
 function BotCard({ title, description, icon: Icon, active, onToggle, stats, onClick }: { 
     title: string
     description: string
-    icon: any
+    icon: import('lucide-react').LucideIcon
     active: boolean
     onToggle: () => void
     stats: { label: string; value: string }[]
@@ -625,7 +625,7 @@ function BotCard({ title, description, icon: Icon, active, onToggle, stats, onCl
     )
 }
 
-function StatCard({ icon: Icon, label, value, color }: { icon: any; label: string; value: string; color: string }) {
+function StatCard({ icon: Icon, label, value, color }: { icon: import('lucide-react').LucideIcon; label: string; value: string; color: string }) {
     const colors: Record<string, string> = { primary: "bg-primary/10 text-primary", green: "bg-green-500/10 text-green-500", muted: "bg-muted text-muted-foreground" }
     return (
         <div className="bg-card border border-border rounded-lg p-4">
@@ -642,7 +642,9 @@ function StatCard({ icon: Icon, label, value, color }: { icon: any; label: strin
     )
 }
 
-function VolumeMode({ positionSize, setPositionSize, riskLevel, setRiskLevel, riskInfo }: any) {
+type Controls = ReturnType<typeof useAutomationStore.getState>
+
+function VolumeMode({ positionSize, setPositionSize, riskLevel, setRiskLevel, riskInfo }: Pick<Controls, 'positionSize' | 'setPositionSize' | 'riskLevel' | 'setRiskLevel'> & {riskInfo:{color:string;name:string;description:string}}) {
     return (
         <div className="max-w-2xl mx-auto">
             <div className="bg-card border border-border rounded-lg p-5 mb-4">
@@ -683,7 +685,63 @@ function VolumeMode({ positionSize, setPositionSize, riskLevel, setRiskLevel, ri
     )
 }
 
-function AdvancedMode(props: any) {
+function AdvancedMode(props: Pick<Controls,
+    'positionSize' |
+    'setPositionSize' |
+    'confidenceEnabled' |
+    'setConfidenceEnabled' |
+    'minConfidence' |
+    'setMinConfidence' |
+    'rrEnabled' |
+    'setRrEnabled' |
+    'minRR' |
+    'setMinRR' |
+    'maxRR' |
+    'setMaxRR' |
+    'tpDistanceEnabled' |
+    'setTpDistanceEnabled' |
+    'slDistanceEnabled' |
+    'setSlDistanceEnabled' |
+    'entryDistanceEnabled' |
+    'setEntryDistanceEnabled' |
+    'minTpDistance' |
+    'setMinTpDistance' |
+    'maxTpDistance' |
+    'setMaxTpDistance' |
+    'minSlDistance' |
+    'setMinSlDistance' |
+    'maxSlDistance' |
+    'setMaxSlDistance' |
+    'minEntryDistance' |
+    'setMinEntryDistance' |
+    'maxEntryDistance' |
+    'setMaxEntryDistance' |
+    'maxLongs' |
+    'setMaxLongs' |
+    'maxShorts' |
+    'setMaxShorts' |
+    'longBiasEnabled' |
+    'setLongBiasEnabled' |
+    'shortBiasEnabled' |
+    'setShortBiasEnabled' |
+    'longBias' |
+    'setLongBias' |
+    'shortBias' |
+    'setShortBias' |
+    'rangingEnabled' |
+    'setRangingEnabled' |
+    'liquidityEnabled' |
+    'setLiquidityEnabled' |
+    'enhancedEnabled' |
+    'setEnhancedEnabled' |
+    'v3Enabled' |
+    'setV3Enabled' |
+    'scaleUpSize' |
+    'setScaleUpSize' |
+    'orderLayering' |
+    'setOrderLayering' |
+    'crossOrder' |
+    'setCrossOrder'>) {
     const { positionSize, setPositionSize, confidenceEnabled, setConfidenceEnabled, minConfidence, setMinConfidence, rrEnabled, setRrEnabled, minRR, setMinRR, maxRR, setMaxRR, tpDistanceEnabled, setTpDistanceEnabled, slDistanceEnabled, setSlDistanceEnabled, entryDistanceEnabled, setEntryDistanceEnabled, minTpDistance, setMinTpDistance, maxTpDistance, setMaxTpDistance, minSlDistance, setMinSlDistance, maxSlDistance, setMaxSlDistance, minEntryDistance, setMinEntryDistance, maxEntryDistance, setMaxEntryDistance, maxLongs, setMaxLongs, maxShorts, setMaxShorts, longBiasEnabled, setLongBiasEnabled, shortBiasEnabled, setShortBiasEnabled, longBias, setLongBias, shortBias, setShortBias, rangingEnabled, setRangingEnabled, liquidityEnabled, setLiquidityEnabled, enhancedEnabled, setEnhancedEnabled, v3Enabled, setV3Enabled, scaleUpSize, setScaleUpSize, orderLayering, setOrderLayering, crossOrder, setCrossOrder } = props
     
     return (
@@ -758,7 +816,7 @@ function AdvancedMode(props: any) {
     )
 }
 
-function BlacklistMode({ availableAssets, filteredAssets, blacklistedAssets, searchTerm, setSearchTerm, addToBlacklist, removeFromBlacklist, clearBlacklist, handleBlacklistAll, isConnected }: any) {
+function BlacklistMode({ availableAssets, filteredAssets, blacklistedAssets, searchTerm, setSearchTerm, addToBlacklist, removeFromBlacklist, clearBlacklist, handleBlacklistAll, isConnected }: Pick<Controls,'blacklistedAssets'|'addToBlacklist'|'removeFromBlacklist'|'clearBlacklist'> & {availableAssets:string[]; filteredAssets:string[]; searchTerm:string; setSearchTerm:(value:string)=>void; handleBlacklistAll:()=>void; isConnected:boolean}) {
     return (
         <div>
             <div className="flex gap-4 mb-6">
@@ -832,7 +890,7 @@ function Row({ label, toggle, checked, onChange }: { label: string; toggle?: boo
     )
 }
 
-function Input({ label, type, value, onChange, step, small }: { label: string; type: string; value: any; onChange: (v: string) => void; step?: number; small?: boolean }) {
+function Input({ label, type, value, onChange, step, small }: { label: string; type: string; value: string | number; onChange: (v: string) => void; step?: number; small?: boolean }) {
     return (
         <div>
             <label className="text-xs font-medium text-foreground mb-1 block">{label}</label>

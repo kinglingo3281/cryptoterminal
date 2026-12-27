@@ -1,3 +1,5 @@
+import { errorMessage } from '@/utils/errorMessage'
+import { firstStatus } from '@/utils/orderStatus'
 /**
  * Quick Trade Service
  * Handles position size calculation and order execution for AI signals
@@ -84,7 +86,7 @@ export class QuickTradeService {
    * @returns Trade result with success status
    */
   async executeQuickTrade(
-    signal: TradeSignal,
+    signal: Pick<TradeSignal, 'asset' | 'direction' | 'entry_price'>,
     accountValue: number,
     positionSizeInput: string = '2.5%',
     scaleUpEnabled: boolean = true,
@@ -196,9 +198,9 @@ export class QuickTradeService {
       })
 
       if (orderResult.success) {
-        const status = orderResult.result?.response?.data?.statuses?.[0]
-        const oid = orderResult.oid || status?.resting?.oid || status?.filled?.oid
-        const wasFilledImmediately = Boolean(status?.filled?.oid)
+        const status = firstStatus(orderResult)
+        const oid = status.oid
+        const wasFilledImmediately = Boolean(status.filled)
 
         if (this.riskManager && oid && !options.isClose) {
           this.riskManager.recordTrade(normalizedAsset, { success: true })
@@ -236,9 +238,9 @@ export class QuickTradeService {
           error: orderResult.error || 'Order placement failed'
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       logError('[QuickTrade] Error executing quick trade:', error)
-      return { success: false, error: error.message || 'Unknown error' }
+      return { success: false, error: errorMessage(error) || 'Unknown error' }
     }
   }
 
@@ -247,7 +249,7 @@ export class QuickTradeService {
    * Uses leverage-aware sizing calculation
    */
   private async calculateOrderSize(
-    signal: TradeSignal,
+    signal: Pick<TradeSignal, 'asset' | 'direction' | 'entry_price'>,
     accountValue: number,
     positionSizeInput: string,
     scaleUpEnabled: boolean
@@ -337,9 +339,9 @@ export class QuickTradeService {
         margin: finalMargin,
         entryPrice
       }
-    } catch (error: any) {
+    } catch (error) {
       logError('[QuickTrade] Error calculating order size:', error)
-      return { success: false, error: error.message || 'Calculation error' }
+      return { success: false, error: errorMessage(error) || 'Calculation error' }
     }
   }
 

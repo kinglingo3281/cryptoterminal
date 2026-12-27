@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { ChaseData, ChaseSettings } from '@/types/chase'
+import type { ChaseData } from '@/types/chase'
 
 interface ChaseState {
   // State
@@ -98,7 +98,7 @@ export const useChaseStore = create<ChaseState>()(
       onRehydrateStorage: () => (state) => {
         if (state) {
           // Convert array back to Map
-          state.activeChases = new Map(state.activeChases as any)
+          state.activeChases = new Map(state.activeChases)
           state._setHydrated(true)
         }
       }

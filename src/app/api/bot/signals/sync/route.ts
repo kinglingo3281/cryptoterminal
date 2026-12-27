@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Signal Sync
  * POST /api/bot/signals/sync - Client pushes signals to server cache
@@ -40,11 +41,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] POST /signals/sync error:', error)
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to sync signals' },
+      { success: false, error: errorMessage(error) || 'Failed to sync signals' },
       { status: 500 }
     )
   }

@@ -1,11 +1,12 @@
 import { usePositionsStore } from '@/store/usePositionsStore'
+import { firstStatus } from '@/utils/orderStatus'
 import { useChaseStore } from '@/store/useChaseStore'
 import type { ChaseSettings } from '@/types/chase'
 import type { GridConfig } from '@/types/grid'
 import type { CommandHandler } from './types'
 
 export const executeTradingCommand: CommandHandler = async (command, context) => {
-    const {executeQuickTrade,allTrades,user,apiKeys,orderClientRef,chaseServiceRef,gridServiceRef,log} = context
+    const { executeQuickTrade, allTrades, user, orderClientRef, chaseServiceRef, gridServiceRef, log } = context
     switch (command.command_type) {
         case 'execute': {
           // Execute from signal - supports ID or criteria-based lookup
@@ -53,7 +54,7 @@ export const executeTradingCommand: CommandHandler = async (command, context) =>
                 signal = candidates.reduce((best, s) => (s.confidence || 0) > (best.confidence || 0) ? s : best)
                 break
               case 'best_rr':
-                const calcRR = (s: any) => {
+                const calcRR = (s: import('@/hooks/useTradeDataManager').TradeSignal) => {
                   const entry = s.entry_price || 0
                   const tp = s.target_price || 0
                   const sl = s.stop_price || 0
@@ -543,7 +544,7 @@ export const executeTradingCommand: CommandHandler = async (command, context) =>
           }
 
           // Extract order ID
-          const oid = orderResult.result?.response?.data?.statuses?.[0]?.resting?.oid
+          const oid = firstStatus(orderResult).resting
           if (!oid) {
             return { success: false, error: 'Order placed but no OID returned' }
           }
@@ -551,7 +552,7 @@ export const executeTradingCommand: CommandHandler = async (command, context) =>
           // Construct order object directly (don't wait for store)
           const botIsHip3 = payload.asset.includes(':')
           const orderForChase = {
-            oid: oid,
+            oid: Number(oid),
             coin: payload.asset,
             side: payload.side.toUpperCase() as 'BUY' | 'SELL',
             size: payload.size,
@@ -577,7 +578,7 @@ export const executeTradingCommand: CommandHandler = async (command, context) =>
 
           const chaseResult = await chaseServiceRef.current.startChase(
             String(oid),
-            orderForChase as any,
+            orderForChase,
             chaseSettings
           )
 

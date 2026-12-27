@@ -1,4 +1,5 @@
 'use client'
+import { errorMessage } from '@/utils/errorMessage'
 
 /**
  * Bot API Settings Component
@@ -6,7 +7,7 @@
  * Allows users to connect Moltbot/Clawdbot or any external bot
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { usePrivy } from '@privy-io/react-auth'
 import { Copy, Key, Trash2, Plus, Bot, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -45,13 +46,7 @@ export function BotApiSettings() {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
   
   // Fetch tokens on mount
-  useEffect(() => {
-    if (authenticated) {
-      fetchTokens()
-    }
-  }, [authenticated])
-  
-  const fetchTokens = async (silent = false) => {
+  const fetchTokens = useCallback(async (silent = false) => {
     if (!silent) {
       setIsLoading(true)
       setError(null)
@@ -78,16 +73,24 @@ export function BotApiSettings() {
         // Don't show token verification errors (usually rate limits)
         setError(data.error || 'Failed to fetch tokens')
       }
-    } catch (err: any) {
+    } catch (err) {
       if (!silent) {
-        setError(err.message || 'Failed to fetch tokens')
+        setError(errorMessage(err) || 'Failed to fetch tokens')
       }
     } finally {
       if (!silent) {
         setIsLoading(false)
       }
     }
-  }
+  }, [getAccessToken, supabaseUrl, supabaseAnonKey])
+
+  useEffect(() => {
+    if (authenticated) {
+      fetchTokens()
+    }
+  }, [authenticated, fetchTokens])
+
+
   
   const createToken = async () => {
     setIsCreating(true)
@@ -118,8 +121,8 @@ export function BotApiSettings() {
       } else {
         setError(data.error || 'Failed to create token')
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to create token')
+    } catch (err) {
+      setError(errorMessage(err) || 'Failed to create token')
     } finally {
       setIsCreating(false)
     }
@@ -153,8 +156,8 @@ export function BotApiSettings() {
             } else {
               toast.error(data.error || 'Failed to revoke token')
             }
-          } catch (err: any) {
-            toast.error(err.message || 'Failed to revoke token')
+          } catch (err) {
+            toast.error(errorMessage(err) || 'Failed to revoke token')
           }
         }
       }
@@ -219,7 +222,7 @@ export function BotApiSettings() {
           
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              <strong>Copy this token now!</strong> It won't be shown again.
+              <strong>Copy this token now!</strong> It won&apos;t be shown again.
             </p>
             
             <div className="flex items-center gap-2">
@@ -274,7 +277,7 @@ curl -X POST -H "Authorization: Bearer YOUR_TOKEN" \\
             onClick={() => setGeneratedToken(null)}
             className="w-full py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
           >
-            I've Saved My Token
+            I&apos;ve Saved My Token
           </button>
         </div>
       )}

@@ -4,7 +4,7 @@ import pako from 'pako';
 
 interface SSEMessage {
     type: string;
-    data: any;
+    data: unknown;
 }
 
 const LOG_SSE = false;
@@ -43,7 +43,7 @@ type SSEEventType =
     | 'state-change'
     | 'server-shutdown';
 
-type SSECallback = (data: any) => void;
+type SSECallback<T = unknown> = (data: T) => void;
 
 export class SSEService {
     private eventSource: EventSource | null = null;
@@ -272,7 +272,7 @@ export class SSEService {
                 this.emit('new-trades-data', payload);
                 break;
             case 'connected':
-                if (typeof payload?.clientId === 'string') this.clientId = payload.clientId;
+                if (payload && typeof payload === "object" && "clientId" in payload && typeof payload.clientId === 'string') this.clientId = payload.clientId;
                 this.emit('connected', payload);
                 break;
             case 'heartbeat':
@@ -386,11 +386,11 @@ export class SSEService {
      * @param event - Event name
      * @param callback - Callback function
      */
-    on(event: SSEEventType, callback: SSECallback): void {
+    on<T>(event: SSEEventType, callback: SSECallback<T>): void {
         if (!this.listeners.has(event)) {
             this.listeners.set(event, []);
         }
-        this.listeners.get(event)!.push(callback);
+        this.listeners.get(event)!.push(callback as SSECallback);
     }
 
     /**
@@ -398,10 +398,10 @@ export class SSEService {
      * @param event - Event name
      * @param callback - Callback function to remove
      */
-    off(event: SSEEventType, callback: SSECallback): void {
+    off<T>(event: SSEEventType, callback: SSECallback<T>): void {
         if (this.listeners.has(event)) {
             const callbacks = this.listeners.get(event)!;
-            const index = callbacks.indexOf(callback);
+            const index = callbacks.indexOf(callback as SSECallback);
             if (index > -1) {
                 callbacks.splice(index, 1);
             }
@@ -413,7 +413,7 @@ export class SSEService {
      * @param event - Event name
      * @param data - Event data
      */
-    private emit(event: SSEEventType, data: any): void {
+    private emit(event: SSEEventType, data: unknown): void {
         if (this.listeners.has(event)) {
             this.listeners.get(event)!.forEach(callback => {
                 try {
@@ -429,7 +429,7 @@ export class SSEService {
      * Handle error messages from server
      * @param payload - Error payload
      */
-    private handleError(payload: any): void {
+    private handleError(payload: unknown): void {
         logError('SSE Server Error:', payload);
         this.emit('error', payload);
     }
@@ -438,7 +438,7 @@ export class SSEService {
      * Handle server shutdown notification
      * @param payload - Shutdown payload
      */
-    private handleServerShutdown(payload: any): void {
+    private handleServerShutdown(payload: unknown): void {
         logWarn('SSE Server Shutdown:', payload);
         this.emit('server-shutdown', payload);
         void this.closeConnection().then(() => this.scheduleReconnect(true));
@@ -448,7 +448,7 @@ export class SSEService {
      * Handle heartbeat messages from server
      * @param payload - Heartbeat payload
      */
-    private handleHeartbeat(payload: any): void {
+    private handleHeartbeat(payload: unknown): void {
         this.emit('heartbeat', payload);
     }
 

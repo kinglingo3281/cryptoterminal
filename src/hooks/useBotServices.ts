@@ -4,7 +4,7 @@
  */
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAutomationStore } from '@/store/useAutomationStore'
 import { CancelBotService } from '@/services/CancelBotService'
 import { TrailingSLBotService } from '@/services/TrailingSLBotService'
@@ -15,6 +15,7 @@ import { ethers } from 'ethers'
 
 export function useBotServices(privateKey: string | null, userAddress: string | null) {
     const initialized = useRef(false)
+    const [ready, setReady] = useState(false)
     const exchClientRef = useRef<hl.ExchangeClient | null>(null)
     
     const {
@@ -70,6 +71,7 @@ export function useBotServices(privateKey: string | null, userAddress: string | 
                 await MMBotService.initialize(exchClient, userAddress)
 
                 initialized.current = true
+                setReady(true)
                 addLog({ type: 'success', bot: 'system', message: 'Bot services initialized' })
             } catch (error) {
                 console.error('[useBotServices] Failed to initialize:', error)
@@ -143,7 +145,7 @@ export function useBotServices(privateKey: string | null, userAddress: string | 
     }, [mmBotEnabled, mmPricingMode, mmPairSettings])
 
     return {
-        isInitialized: initialized.current,
+        isInitialized: ready,
         getStatus: () => ({
             cancelBot: CancelBotService.getStatus(),
             sltpBot: SLTPBotService.getStatus(),

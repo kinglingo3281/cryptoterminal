@@ -1,3 +1,7 @@
+import type { ClearingState } from "@/types/exchange"
+import { firstStatus } from '@/utils/orderStatus'
+import { errorMessage } from '@/utils/errorMessage'
+import type { AssetMeta, SpotMeta, DexList } from "@/types/exchange"
 /**
  * Hyperliquid Order Client for Browser
  * Handles market order execution with proper rounding and validation
@@ -34,11 +38,11 @@ export class HyperliquidOrderClient {
     private isInitialized = false
     
     // Cached for rounding - set by getAssetIndex()
-    private assetSzDecimals: number | undefined
+    private cachedSzDecimals: number | undefined
     private priceDecimals: number | undefined
     private assetIndexCache = new Map<string, { index: number; szDecimals: number; priceDecimals: number }>()
-    private metaCache: Map<string, any> = new Map()
-    private perpDexsCache: any[] | null = null
+    private metaCache: Map<string, AssetMeta> = new Map()
+    private perpDexsCache: DexList | null = null
     
     // CLOID generation
     
@@ -51,7 +55,7 @@ export class HyperliquidOrderClient {
     private _unifiedAccountChecking: Promise<void> | null = null
 
     // Spot metadata cache
-    private spotMetaCache: any = null
+    private spotMetaCache: SpotMeta | null = null
 
     constructor() {
         this.transport = new hl.HttpTransport({ isTestnet: false })
@@ -72,8 +76,8 @@ export class HyperliquidOrderClient {
                 return { success: true, message: `Position closed for ${asset} using limit orders` }
             }
             return { success: false, error: result.errors.join(', ') || 'Failed to close position' }
-        } catch (error: any) {
-            return { success: false, error: error.message }
+        } catch (error) {
+            return { success: false, error: errorMessage(error) }
         }
     }
 
@@ -110,7 +114,7 @@ export class HyperliquidOrderClient {
                 if (!this.isInitialized || !this.exchClient || !this.wallet) return
 
                 // Check current state
-                const state = await (this.infoClient as any).userDexAbstraction({
+                const state = await this.infoClient.userDexAbstraction({
                     user: this.wallet.address
                 })
 
@@ -125,8 +129,8 @@ export class HyperliquidOrderClient {
                 await this.exchClient.agentEnableDexAbstraction()
                 this._dexAbstractionEnabled = true
                 console.log('[HL Client] HIP-3 DEX abstraction enabled successfully')
-            } catch (e: any) {
-                console.warn('[HL Client] Failed to enable HIP-3 DEX abstraction:', e?.message || e)
+            } catch (e) {
+                console.warn('[HL Client] Failed to enable HIP-3 DEX abstraction:', errorMessage(e) || e)
                 // Don't cache failure — will retry on next HIP-3 trade
             } finally {
                 this._dexAbstractionChecking = null
@@ -181,8 +185,8 @@ export class HyperliquidOrderClient {
                         this._unifiedAccountEnabled = true
                     }
                 }
-            } catch (e: any) {
-                const msg = e?.message || String(e)
+            } catch (e) {
+                const msg = errorMessage(e) || String(e)
                 if (msg.includes('already') || msg.includes('Already') || msg.includes('same')) {
                     this._unifiedAccountEnabled = true
                     console.log('[HL Client] Unified Account mode already enabled')
@@ -202,9 +206,9 @@ export class HyperliquidOrderClient {
     /**
      * Get cached spot metadata (tokens + universe)
      */
-    async getSpotMeta(): Promise<any> {
+    async getSpotMeta() {
         if (this.spotMetaCache) return this.spotMetaCache
-        const result = await (this.infoClient as any).spotMeta()
+        const result = await this.infoClient.spotMeta()
         this.spotMetaCache = result
         return result
     }
@@ -218,14 +222,14 @@ export class HyperliquidOrderClient {
         // Check cache first
         const cached = this.assetIndexCache.get(assetSymbol)
         if (cached) {
-            this.assetSzDecimals = cached.szDecimals
+            this.cachedSzDecimals = cached.szDecimals
             this.priceDecimals = cached.priceDecimals
             return cached.index
         }
 
         const spotMeta = await this.getSpotMeta()
         const pairIndex = parseInt(assetSymbol.substring(1))
-        const pair = (spotMeta as any)?.universe?.find((p: any) => p.index === pairIndex)
+        const pair = spotMeta?.universe?.find((p) => p.index === pairIndex)
 
         if (!pair) {
             throw new Error(`Spot pair not found for ${assetSymbol}`)
@@ -233,11 +237,11 @@ export class HyperliquidOrderClient {
 
         // Get szDecimals from base token
         const baseTokenIndex = pair.tokens[0]
-        const baseToken = (spotMeta as any)?.tokens?.find((t: any) => t.index === baseTokenIndex)
+        const baseToken = spotMeta?.tokens?.find((t) => t.index === baseTokenIndex)
         const szDecimals: number = baseToken?.szDecimals ?? 2
         const pDecimals: number = Math.max(0, 6 - szDecimals)
 
-        this.assetSzDecimals = szDecimals
+        this.cachedSzDecimals = szDecimals
         this.priceDecimals = pDecimals
 
         const absoluteIndex = 10000 + pair.index
@@ -250,7 +254,7 @@ export class HyperliquidOrderClient {
 
         try {
             hyperliquid.cacheSzDecimals(assetSymbol, szDecimals, pDecimals)
-        } catch (_) { /* singleton may not be ready */ }
+        } catch { /* singleton may not be ready */ }
 
         return absoluteIndex
     }
@@ -259,19 +263,19 @@ export class HyperliquidOrderClient {
      * Get open orders across all DEXs (main + HIP-3)
      * @param dexFilter - Optional DEX name(s) to query; null queries all
      */
-    async getAllUserOrdersAllDexs(dexFilter: string[] | string | null = null): Promise<any[]> {
+    async getAllUserOrdersAllDexs(dexFilter: string[] | string | null = null) {
         if (!this.isInitialized || !this.wallet) {
             throw new Error('Client not initialized')
         }
 
-        const allOrders: any[] = []
+        const allOrders: import('@/types/exchange').RawOrder[] = []
         let dexsToQuery: string[] = []
 
         if (dexFilter === null) {
             if (!this.perpDexsCache) {
-                this.perpDexsCache = await (this.infoClient as any).perpDexs()
+                this.perpDexsCache = await this.infoClient.perpDexs()
             }
-            dexsToQuery = (this.perpDexsCache || []).map((dex: any) => dex?.name || '')
+            dexsToQuery = (this.perpDexsCache || []).map((dex) => dex?.name || '')
         } else if (Array.isArray(dexFilter)) {
             dexsToQuery = dexFilter
         } else {
@@ -283,10 +287,10 @@ export class HyperliquidOrderClient {
                 const params = dexName
                     ? { user: this.wallet.address, dex: dexName }
                     : { user: this.wallet.address }
-                const orders = await this.infoClient.openOrders(params as any)
+                const orders = await this.infoClient.openOrders(params)
 
                 if (orders && Array.isArray(orders)) {
-                    orders.forEach((order: any) => {
+                    orders.forEach((order) => {
                         allOrders.push({
                             ...order,
                             dex: dexName || 'main',
@@ -294,7 +298,7 @@ export class HyperliquidOrderClient {
                         })
                     })
                 }
-            } catch (error: any) {
+            } catch (error) {
                 console.warn(`[HL Client] Failed to fetch orders for ${dexName || 'main'} DEX:`, error)
             }
         }
@@ -305,25 +309,25 @@ export class HyperliquidOrderClient {
     /**
      * Get user state for all DEXs (main + HIP-3)
      */
-    async getAllUserStates(userAddress?: string): Promise<Array<{ dex: string; state: any }>> {
+    async getAllUserStates(userAddress?: string): Promise<Array<{ dex: string; state: ClearingState }>> {
         const address = userAddress || this.wallet?.address
         if (!this.isInitialized || !address) {
             throw new Error('Client not initialized')
         }
 
         if (!this.perpDexsCache) {
-            this.perpDexsCache = await (this.infoClient as any).perpDexs()
+            this.perpDexsCache = await this.infoClient.perpDexs()
         }
 
-        const states: Array<{ dex: string; state: any }> = []
-        const dexsToQuery = (this.perpDexsCache || []).map((dex: any) => dex?.name || '')
+        const states: Array<{ dex: string; state: ClearingState }> = []
+        const dexsToQuery = (this.perpDexsCache || []).map((dex) => dex?.name || '')
 
         for (const dexName of dexsToQuery) {
             try {
                 const params = dexName ? { user: address, dex: dexName } : { user: address }
-                const state = await (this.infoClient as any).clearinghouseState(params)
+                const state = await this.infoClient.clearinghouseState(params)
                 states.push({ dex: dexName || 'main', state })
-            } catch (error: any) {
+            } catch (error) {
                 console.warn(`[HL Client] Failed to get state for ${dexName || 'main'} DEX:`, error)
             }
         }
@@ -335,7 +339,7 @@ export class HyperliquidOrderClient {
      * Get all open orders for a specific DEX (used for HIP-3 polling)
      * @param dexName - DEX identifier (e.g., "xyz")
      */
-    async getAllUserOrders(dexName: string): Promise<any[]> {
+    async getAllUserOrders(dexName: string) {
         if (!this.isInitialized || !this.wallet) {
             throw new Error('Client not initialized')
         }
@@ -346,17 +350,20 @@ export class HyperliquidOrderClient {
                 dex: dexName
             })
             return orders || []
-        } catch (error: any) {
+        } catch (error) {
             console.error(`[HL Client] Failed to get orders for DEX ${dexName}:`, error)
             return []
         }
     }
 
+    get assetSzDecimals() { return this.cachedSzDecimals }
+    get ready() { return this.isInitialized }
+
     get publicAddress(): string | null {
         return this.wallet?.address || null
     }
 
-    async executeTradingOrder(orderData: OrderData): Promise<any> {
+    async executeTradingOrder(orderData: OrderData) {
         if (!this.isInitialized || !this.exchClient) {
             throw new Error('Client not initialized')
         }
@@ -396,7 +403,7 @@ export class HyperliquidOrderClient {
                             isCross: isCross,
                             leverage: leverageValue
                         })
-                    } catch (e) {
+                    } catch {
                         // Ignore leverage update errors (e.g., isolated-only symbols)
                     }
                 }
@@ -409,16 +416,7 @@ export class HyperliquidOrderClient {
             const result = await this.exchClient.order(sdkOrder)
 
             // Extract OID from response
-            let oid: string | undefined
-            if (result && (result as any).response && (result as any).response.type === 'order') {
-                const orderResponse = (result as any).response.data
-                if (orderResponse && orderResponse.statuses && orderResponse.statuses[0]) {
-                    const status = orderResponse.statuses[0]
-                    if (status.resting && status.resting.oid) {
-                        oid = status.resting.oid.toString()
-                    }
-                }
-            }
+            const oid = firstStatus(result).oid
 
             console.log('[HL Client] Order result:', result)
             console.log('[HL Client] Extracted OID:', oid)
@@ -431,15 +429,15 @@ export class HyperliquidOrderClient {
                 orderCount: sdkOrder.orders.length,
                 timestamp: Date.now()
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[HL Client] Order failed:', error)
             console.error('[HL Client] Error type:', typeof error)
-            console.error('[HL Client] Error message:', error?.message)
-            console.error('[HL Client] Error response:', error?.response)
+            console.error('[HL Client] Error message:', errorMessage(error))
+
             console.error('[HL Client] Full error object:', JSON.stringify(error, null, 2))
             return {
                 success: false,
-                error: error?.message || error?.toString() || 'Unknown error',
+                error: errorMessage(error) || error?.toString() || 'Unknown error',
                 timestamp: Date.now()
             }
         }
@@ -450,7 +448,7 @@ export class HyperliquidOrderClient {
      * Handles HIP-3 assets by querying all DEXes
      * @returns Promise with array of open orders
      */
-    async getUserOpenOrders(): Promise<any[]> {
+    async getUserOpenOrders() {
         if (!this.isInitialized || !this.wallet) {
             console.error('[HL Client] getUserOpenOrders FAILED - Not initialized')
             console.error('  isInitialized:', this.isInitialized)
@@ -481,9 +479,9 @@ export class HyperliquidOrderClient {
             // For now, returning main DEX orders
             // HIP-3 orders will be queried per-asset in chase operations
             return mainOrders || []
-        } catch (error: any) {
+        } catch (error) {
             console.error('[HL Client] Failed to get open orders:', error)
-            console.error('[HL Client] Error details:', error.message, error.stack)
+            console.error('[HL Client] Error details:', errorMessage(error), error instanceof Error ? error.stack : undefined)
             return []
         }
     }
@@ -493,7 +491,7 @@ export class HyperliquidOrderClient {
      * @param asset - Asset symbol (e.g., "BTC" or "lighter:BTC")
      * @returns Promise with array of open orders for that asset
      */
-    async getAssetOpenOrders(asset: string): Promise<any[]> {
+    async getAssetOpenOrders(asset: string) {
         if (!this.isInitialized || !this.wallet) {
             throw new Error('Client not initialized')
         }
@@ -516,7 +514,7 @@ export class HyperliquidOrderClient {
                 })
                 return orders || []
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error(`[HL Client] Failed to get orders for ${asset}:`, error)
             return []
         }
@@ -543,12 +541,12 @@ export class HyperliquidOrderClient {
 
         try {
             const dexName = asset.includes(':') ? asset.split(':')[0] : ''
-            const userState = await (this.infoClient as any).clearinghouseState({
+            const userState = await this.infoClient.clearinghouseState({
                 user: userAddress,
                 dex: dexName
             })
 
-            const position = userState?.assetPositions?.find((p: any) => p.position?.coin === asset)
+            const position = userState?.assetPositions?.find((p) => p.position?.coin === asset)
             if (!position?.position) return null
 
             const size = parseFloat(position.position.szi || '0')
@@ -561,7 +559,7 @@ export class HyperliquidOrderClient {
                 size: Math.abs(size),
                 side: size > 0 ? 'LONG' : 'SHORT'
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error(`[HL Client] Failed to get position entry for ${asset}:`, error)
             return null
         }
@@ -642,11 +640,11 @@ export class HyperliquidOrderClient {
                 success: success,
                 message: success ? `Order ${orderId} cancelled successfully` : 'Order cancellation failed'
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[HL Client] Cancel order failed:', error)
             return {
                 success: false,
-                error: error.message
+                error: errorMessage(error)
             }
         }
     }
@@ -677,7 +675,7 @@ export class HyperliquidOrderClient {
             // For regular assets, use empty string for main DEX
             const dexName = asset.includes(':') ? asset.split(':')[0] : ''
             
-            const userState = await (this.infoClient as any).clearinghouseState({ 
+            const userState = await this.infoClient.clearinghouseState({
                 user: userAddress,
                 dex: dexName
             })
@@ -689,7 +687,7 @@ export class HyperliquidOrderClient {
             
             // Log all position coins for debugging
             if (userState?.assetPositions) {
-                userState.assetPositions.forEach((assetPos: any, idx: number) => {
+                userState.assetPositions.forEach((assetPos, idx: number) => {
                     console.log(`[HL Client] Position ${idx}:`, {
                         coin: assetPos?.position?.coin,
                         szi: assetPos?.position?.szi,
@@ -699,7 +697,7 @@ export class HyperliquidOrderClient {
             }
             
             const position = userState.assetPositions.find(
-                (p: any) => p.position.coin === asset
+                (p) => p.position.coin === asset
             )
             
             console.log('[HL Client] Found position:', position)
@@ -763,11 +761,11 @@ export class HyperliquidOrderClient {
                 success: true,
                 message: `Position closed for ${asset} at ~$${marketPrice.toFixed(2)}`
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[HL Client] Close position failed:', error)
             return {
                 success: false,
-                error: error.message
+                error: errorMessage(error)
             }
         }
     }
@@ -831,12 +829,12 @@ export class HyperliquidOrderClient {
             // Extract OID (check both resting and filled - order may fill immediately)
             let oid: string | undefined
             let filledImmediately = false
-            if (result && (result as any).response?.type === 'order') {
-                const status = (result as any).response.data?.statuses?.[0]
-                if (status?.resting?.oid) {
-                    oid = status.resting.oid.toString()
-                } else if (status?.filled?.oid) {
-                    oid = status.filled.oid.toString()
+            if (result && result.response?.type === 'order') {
+                const status = firstStatus(result)
+                if (status.resting) {
+                    oid = status.resting
+                } else if (status.filled) {
+                    oid = status.filled
                     filledImmediately = true
                 }
             }
@@ -845,9 +843,9 @@ export class HyperliquidOrderClient {
             console.log('[HL Client] Chase order OID:', oid)
             
             return { success: true, oid, filledImmediately }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[HL Client] Chase order failed:', error)
-            return { success: false, error: error.message, filledImmediately: false }
+            return { success: false, error: errorMessage(error), filledImmediately: false }
         }
     }
 
@@ -875,7 +873,7 @@ export class HyperliquidOrderClient {
 
             const assetIndex = await this.getAssetIndex(params.asset)
             const cloid = this.generateCLOID()
-            const orders: any[] = []
+            const orders: import('@/types/exchange').OrderBatch['orders'] = []
 
             const roundedSize = this.roundToSizeDecimals(params.size)
             const roundedPrice = this.roundToTickSize(params.price)
@@ -956,11 +954,11 @@ export class HyperliquidOrderClient {
                 success: true,
                 message: `Order modified for ${params.asset}`
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[HL Client] Modify order failed:', error)
             return {
                 success: false,
-                error: error.message
+                error: errorMessage(error)
             }
         }
     }
@@ -988,7 +986,7 @@ export class HyperliquidOrderClient {
             const roundedSize = this.roundToSizeDecimals(params.positionSize)
             if (!roundedSize) throw new Error('Invalid position size')
 
-            const orders: any[] = []
+            const orders: import('@/types/exchange').OrderBatch['orders'] = []
 
             // TP order
             if (params.tp) {
@@ -1049,11 +1047,11 @@ export class HyperliquidOrderClient {
                 success: true,
                 message: `TP/SL set for ${params.asset}`
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[HL Client] Set TP/SL failed:', error)
             return {
                 success: false,
-                error: error.message
+                error: errorMessage(error)
             }
         }
     }
@@ -1062,7 +1060,7 @@ export class HyperliquidOrderClient {
         return validateOrderData(orderData)
     }
 
-    private async buildSDKOrder(orderData: OrderData): Promise<any> {
+    private async buildSDKOrder(orderData: OrderData) {
         return new OrderBuilder({
             getAssetIndex: asset => this.getAssetIndex(asset),
             generateCLOID: () => this.generateCLOID(),
@@ -1072,11 +1070,11 @@ export class HyperliquidOrderClient {
         }).buildSDKOrder(orderData)
     }
 
-    private async getAssetIndex(assetSymbol: string): Promise<number> {
+    async getAssetIndex(assetSymbol: string): Promise<number> {
         // Check cache (use original assetSymbol as key)
         const cached = this.assetIndexCache.get(assetSymbol)
         if (cached) {
-            this.assetSzDecimals = cached.szDecimals
+            this.cachedSzDecimals = cached.szDecimals
             this.priceDecimals = cached.priceDecimals
             return cached.index
         }
@@ -1101,19 +1099,19 @@ export class HyperliquidOrderClient {
             this.metaCache.set(dexParam, meta)
         }
 
-        const relativeIndex = meta.universe.findIndex((a: any) => a.name === assetSymbol)
+        const relativeIndex = meta.universe.findIndex((a) => a.name === assetSymbol)
         if (relativeIndex === -1) {
             throw new Error(`Asset ${assetSymbol} not found in ${dexParam || 'main'} DEX universe`)
         }
 
         const asset = meta.universe[relativeIndex]
-        this.assetSzDecimals = parseInt(asset.szDecimals)
-        this.priceDecimals = 6 - this.assetSzDecimals
+        this.cachedSzDecimals = Number(asset.szDecimals)
+        this.priceDecimals = 6 - this.cachedSzDecimals
 
         let absoluteIndex = relativeIndex
         if (isHip3) {
             if (!this.perpDexsCache) {
-                this.perpDexsCache = await (this.infoClient as any).perpDexs()
+                this.perpDexsCache = await this.infoClient.perpDexs()
             }
 
             const allDexs = this.perpDexsCache || []
@@ -1121,7 +1119,7 @@ export class HyperliquidOrderClient {
             for (let i = 0; i < allDexs.length; i++) {
                 const dex = allDexs[i]
                 if (dex && typeof dex.name === 'string' && dex.name === dexParam) {
-                    dexPosition = allDexs.slice(0, i).filter((d: any) => d !== null).length
+                    dexPosition = allDexs.slice(0, i).filter((d) => d !== null).length
                     break
                 }
             }
@@ -1136,14 +1134,14 @@ export class HyperliquidOrderClient {
 
         this.assetIndexCache.set(assetSymbol, {
             index: absoluteIndex,
-            szDecimals: this.assetSzDecimals,
+            szDecimals: this.cachedSzDecimals,
             priceDecimals: this.priceDecimals
         })
 
         // Cross-populate HyperliquidService singleton cache for UI display (getSzDecimalsSync)
         try {
-            hyperliquid.cacheSzDecimals(assetSymbol, this.assetSzDecimals, this.priceDecimals)
-        } catch (_) { /* singleton may not be ready */ }
+            hyperliquid.cacheSzDecimals(assetSymbol, this.cachedSzDecimals, this.priceDecimals)
+        } catch { /* singleton may not be ready */ }
 
         return absoluteIndex
     }
@@ -1154,7 +1152,7 @@ export class HyperliquidOrderClient {
         // Spot and HIP-3 assets need L2 book (not in allMids)
         if (asset.includes(':') || asset.startsWith('@')) {
             try {
-                const l2 = await (this.infoClient as any).l2Book({ coin: asset })
+                const l2 = await this.infoClient.l2Book({ coin: asset })
                 const bids = l2?.levels?.[0] || []
                 const asks = l2?.levels?.[1] || []
 
@@ -1194,11 +1192,11 @@ export class HyperliquidOrderClient {
     }
 
     private roundToSizeDecimals(size: number): number | null {
-        return roundAssetQuantity(size, this.assetSzDecimals ?? 5)
+        return roundAssetQuantity(size, this.cachedSzDecimals ?? 5)
     }
 
-    private roundToTickSize(price: number): number | null {
-        return roundPerpPrice(price, this.assetSzDecimals !== undefined ? 6 - this.assetSzDecimals : 2)
+    roundToTickSize(price: number): number | null {
+        return roundPerpPrice(price, this.cachedSzDecimals !== undefined ? 6 - this.cachedSzDecimals : 2)
     }
 
     private generateCLOID(): string {
@@ -1245,8 +1243,8 @@ export class HyperliquidOrderClient {
                 } else {
                     errors.push(`${order.asset}: ${result.error || 'Failed'}`)
                 }
-            } catch (error: any) {
-                errors.push(`${order.asset}: ${error.message}`)
+            } catch (error) {
+                errors.push(`${order.asset}: ${errorMessage(error)}`)
             }
         }
 
@@ -1259,8 +1257,8 @@ export class HyperliquidOrderClient {
                 } else {
                     errors.push(`${order.asset} TP/SL: ${result.error || 'Failed'}`)
                 }
-            } catch (error: any) {
-                errors.push(`${order.asset} TP/SL: ${error.message}`)
+            } catch (error) {
+                errors.push(`${order.asset} TP/SL: ${errorMessage(error)}`)
             }
         }
 
@@ -1298,8 +1296,8 @@ export class HyperliquidOrderClient {
                 } else {
                     errors.push(`${position.asset}: ${result.error || 'Failed'}`)
                 }
-            } catch (error: any) {
-                errors.push(`${position.asset}: ${error.message}`)
+            } catch (error) {
+                errors.push(`${position.asset}: ${errorMessage(error)}`)
             }
         }
 
@@ -1339,11 +1337,11 @@ export class HyperliquidOrderClient {
             try {
                 // Get user state to determine position details
                 const dexName = position.asset.includes(':') ? position.asset.split(':')[0] : ''
-                const userState = await (this.infoClient as any).clearinghouseState({ 
+                const userState = await this.infoClient.clearinghouseState({
                     user: position.userAddress,
                     dex: dexName
                 })
-                const positionData = userState.assetPositions?.find((p: any) => p.position.coin === position.asset)
+                const positionData = userState.assetPositions?.find((p) => p.position.coin === position.asset)
 
                 if (!positionData) {
                     errors.push(`${position.asset}: Position not found`)
@@ -1356,7 +1354,7 @@ export class HyperliquidOrderClient {
 
                 // Get asset index and rounding precision
                 const assetIndex = await this.getAssetIndex(position.asset)
-                const szDecimals = this.assetSzDecimals ?? 5
+                const szDecimals = this.cachedSzDecimals ?? 5
 
                 // Get current mark price (HIP-3 safe)
                 const currentPrice = await this.getCurrentMarketPrice(position.asset)
@@ -1372,7 +1370,7 @@ export class HyperliquidOrderClient {
                 const roundedPrice1 = this.roundPrice(price1, szDecimals)
                 const roundedSize = this.roundSize(size, szDecimals)
 
-                let orderResult = await this.exchClient.order({
+                await this.exchClient.order({
                     orders: [{
                         a: assetIndex,
                         b: !isLong,
@@ -1392,11 +1390,11 @@ export class HyperliquidOrderClient {
                 await new Promise(resolve => setTimeout(resolve, 3000))
 
                 // Check if filled
-                const userStateAfter1 = await (this.infoClient as any).clearinghouseState({ 
+                const userStateAfter1 = await this.infoClient.clearinghouseState({
                     user: position.userAddress,
                     dex: dexName
                 })
-                const stillOpen1 = userStateAfter1.assetPositions?.find((p: any) => 
+                const stillOpen1 = userStateAfter1.assetPositions?.find((p) =>
                     p.position.coin === position.asset && Math.abs(parseFloat(p.position.szi)) > 0
                 )
 
@@ -1410,7 +1408,7 @@ export class HyperliquidOrderClient {
                 const price2 = currentPrice * (1 + slippage2)
                 const roundedPrice2 = this.roundPrice(price2, szDecimals)
 
-                orderResult = await this.exchClient.order({
+                await this.exchClient.order({
                     orders: [{
                         a: assetIndex,
                         b: !isLong,
@@ -1430,11 +1428,11 @@ export class HyperliquidOrderClient {
                 await new Promise(resolve => setTimeout(resolve, 3000))
 
                 // Check if filled
-                const userStateAfter2 = await (this.infoClient as any).clearinghouseState({ 
+                const userStateAfter2 = await this.infoClient.clearinghouseState({
                     user: position.userAddress,
                     dex: dexName
                 })
-                const stillOpen2 = userStateAfter2.assetPositions?.find((p: any) => 
+                const stillOpen2 = userStateAfter2.assetPositions?.find((p) =>
                     p.position.coin === position.asset && Math.abs(parseFloat(p.position.szi)) > 0
                 )
 
@@ -1451,8 +1449,8 @@ export class HyperliquidOrderClient {
                     errors.push(`${position.asset}: ${closeResult.error || 'Failed after all tiers'}`)
                 }
 
-            } catch (error: any) {
-                errors.push(`${position.asset}: ${error.message}`)
+            } catch (error) {
+                errors.push(`${position.asset}: ${errorMessage(error)}`)
             }
         }
 

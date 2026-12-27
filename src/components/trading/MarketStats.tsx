@@ -1,7 +1,8 @@
 "use client"
 
+import Image from 'next/image'
 import { ChevronDown, BarChart2, Newspaper, DollarSign, Zap, Activity } from "lucide-react"
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useRef, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { useSpotPricesStore } from "@/store/useSpotPricesStore"
@@ -38,7 +39,11 @@ function formatStatVolume(vol: number): string {
     return '-'
 }
 
-export function MarketStats({
+export function MarketStats(props: MarketStatsProps) {
+    return <AssetStats key={JSON.stringify([props.selectedAsset?.name, props.selectedAsset?.displayName])} {...props} />
+}
+
+function AssetStats({
     activeView = 'chart',
     onViewChange,
     selectedAsset,
@@ -57,23 +62,12 @@ export function MarketStats({
         change24h: number | undefined
         volume: string
         openInterest: string
-    }>({ change24h: undefined, volume: '...', openInterest: '...' })
+    }>({ change24h: selectedAsset?.change24h, volume: selectedAsset?.volume || '...', openInterest: selectedAsset?.openInterest || '...' })
 
     // Fetch fresh market data whenever the asset changes
     useEffect(() => {
         const assetName = selectedAsset?.name
         if (!assetName) return
-
-        // Immediately apply any props we already have from selection
-        if (selectedAsset?.change24h !== undefined) {
-            setMarketData({
-                change24h: selectedAsset.change24h,
-                volume: selectedAsset.volume || '...',
-                openInterest: selectedAsset.openInterest || '...'
-            })
-        } else {
-            setMarketData({ change24h: undefined, volume: '...', openInterest: '...' })
-        }
 
         // Then fetch fresh data from API to ensure accuracy
         let cancelled = false
@@ -89,19 +83,13 @@ export function MarketStats({
                         openInterest: found.openInterest > 0 ? formatStatVolume(found.openInterest) : '-'
                     })
                 }
-            } catch (e) {
+            } catch {
                 // Keep whatever we have from props
             }
         }
         fetchData()
         return () => { cancelled = true }
     }, [selectedAsset?.name])
-
-    // Reset icon state when asset changes
-    useEffect(() => {
-        setIconSrcIndex(0)
-        setIconFailed(false)
-    }, [selectedAsset?.name, selectedAsset?.displayName])
 
     const getHeaderIconSources = (name: string, isSpotAsset: boolean): string[] => {
         const sym = isSpotAsset ? name.split('/')[0] : name
@@ -133,25 +121,14 @@ export function MarketStats({
     }
 
     // Map of common assets to full names for display
-    const ASSET_NAMES: Record<string, string> = {
-        'BTC': 'Bitcoin',
-        'ETH': 'Ethereum',
-        'SOL': 'Solana',
-        'HYPE': 'Hype Token',
-        'XRP': 'Ripple',
-        'ADA': 'Cardano',
-        'AVAX': 'Avalanche',
-        'DOGE': 'Dogecoin',
-        'DOT': 'Polkadot',
-        'MATIC': 'Polygon'
-    };
+
 
     const currentView = DROPDOWN_ITEMS.find(item => item.id === activeView) || DROPDOWN_ITEMS[0]
     const assetName = selectedAsset?.name || "BTC"
     const uiName = selectedAsset?.displayName || assetName
     const isSpot = assetName.startsWith('@')
-    const iconLookup = isSpot ? uiName.split('/')[0]?.toLowerCase() : uiName.toLowerCase()
-    const displayName = ASSET_NAMES[uiName] ? `${uiName} - ${ASSET_NAMES[uiName]}` : uiName;
+
+
     // Live mark price: prefer spotPrices store (real-time), fall back to props
     const livePx = spotPrices[assetName]
     const assetPrice = livePx && livePx > 0 ? formatStatPrice(livePx) : (selectedAsset?.price || '...')
@@ -171,11 +148,11 @@ export function MarketStats({
                     >
                         <div key={uiName} className="h-5 w-5 rounded-full bg-white/5 flex items-center justify-center shrink-0 overflow-hidden relative">
                             {uiName === "HYPE" ? (
-                                <img src="/HYPE.svg" alt="HYPE" className="w-full h-full object-cover p-[2px]" />
+                                <Image unoptimized width={32} height={32} src="/HYPE.svg" alt="HYPE" className="w-full h-full object-cover p-[2px]" />
                             ) : (() => {
                                 const srcs = getHeaderIconSources(uiName, isSpot)
                                 return !iconFailed ? (
-                                    <img
+                                    <Image unoptimized width={32} height={32}
                                         key={`${uiName}-${iconSrcIndex}`}
                                         src={srcs[iconSrcIndex] || srcs[0]}
                                         alt={uiName}

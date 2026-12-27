@@ -224,7 +224,7 @@ export function ModifyPositionModal({ isOpen, onClose, position, orders, current
             tp: newTP ? { price: newTP, isMarket: tpOrderType === 'market' } : undefined,
             sl: newSL ? { price: newSL, isMarket: slOrderType === 'market' } : undefined,
             ordersToCancel: detectedOrders.toCancel.map(o => o.oid)
-        }).catch((error: any) => {
+        }).catch((error) => {
             console.error('[ModifyPositionModal] Error:', error)
         })
     }

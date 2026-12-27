@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { X, Key, AlertCircle, Copy, Check, Loader2, Eye, EyeOff } from 'lucide-react';
 import { useWalletConnection } from '@/hooks/useWalletConnection';
 import { AgentService, AgentCreationResult } from '@/services/AgentService';
@@ -21,16 +21,7 @@ export function CreateAgentModal({ isOpen, onClose }: CreateAgentModalProps) {
   const [showSecret, setShowSecret] = useState(false);
   
   // Handle pending agent creation when walletClient becomes available
-  useEffect(() => {
-    if (pendingCreation && walletClient && isConnected) {
-      setPendingCreation(false);
-      performAgentCreation();
-    }
-  }, [walletClient, isConnected, pendingCreation]);
-  
-  if (!isOpen) return null;
-  
-  async function performAgentCreation() {
+  const performAgentCreation = useCallback(async () => {
     try {
       // Check chain before creating
       const isCorrectChain = await checkChainId();
@@ -61,7 +52,18 @@ export function CreateAgentModal({ isOpen, onClose }: CreateAgentModalProps) {
     } finally {
       setIsProcessing(false);
     }
-  }
+  }, [checkChainId, switchToArbitrum, walletClient])
+
+  useEffect(() => {
+    if (pendingCreation && walletClient && isConnected) {
+      setPendingCreation(false);
+      performAgentCreation();
+    }
+  }, [walletClient, isConnected, pendingCreation, performAgentCreation]);
+
+  if (!isOpen) return null;
+
+
   
   async function handleCreateAgent() {
     setError('');

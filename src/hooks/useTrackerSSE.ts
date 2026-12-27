@@ -41,19 +41,17 @@ export function useTrackerSSE() {
         try {
           const wallet = new ethers.Wallet(privateKey)
           return wallet.address
-        } catch (e) {
+        } catch {
           console.warn('[useTrackerSSE] Failed to derive wallet from private key')
         }
       }
     }
     return null
-  }, [user?.wallet_address, apiKeys?.hyperliquid?.publicAddress])
+  }, [user, apiKeys])
 
   useEffect(() => {
     if (!walletAddress) {
       console.log('[useTrackerSSE] No wallet address available - checking sources...')
-      console.log('[useTrackerSSE] user?.wallet_address:', user?.wallet_address)
-      console.log('[useTrackerSSE] apiKeys?.hyperliquid:', apiKeys?.hyperliquid ? 'present' : 'missing')
       return
     }
 

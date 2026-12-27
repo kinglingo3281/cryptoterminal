@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Place Order
  * POST /api/bot/order - Publish order command to browser
@@ -111,16 +112,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<BotApiRes
       }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] POST /order error:', error)
     
     let statusCode = 500
-    if (error.message.includes('Authorization') || error.message.includes('token')) {
+    if (errorMessage(error).includes('Authorization') || errorMessage(error).includes('token')) {
       statusCode = 401
     }
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
+      { success: false, error: errorMessage(error) || 'Internal server error' },
       { status: statusCode }
     )
   }

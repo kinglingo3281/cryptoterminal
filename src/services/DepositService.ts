@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 import type { WalletClient } from 'viem'
 import { parseUnits, type Hash, createPublicClient, http } from 'viem'
 import { arbitrum } from 'viem/chains'
@@ -165,18 +166,18 @@ export class DepositService {
         approvalTxHash,
         depositTxHash: depositTx
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[Deposit] Error:', error)
       
       // Parse user-friendly error messages
       let errorMsg = 'Deposit failed'
       
-      if (error.message?.includes('user rejected')) {
+      if (errorMessage(error)?.includes('user rejected')) {
         errorMsg = 'Transaction rejected by user'
-      } else if (error.message?.includes('insufficient funds')) {
+      } else if (errorMessage(error)?.includes('insufficient funds')) {
         errorMsg = 'Insufficient funds for transaction'
-      } else if (error.message) {
-        errorMsg = error.message
+      } else if (errorMessage(error)) {
+        errorMsg = errorMessage(error)
       }
 
       return {
@@ -219,9 +220,7 @@ export class DepositService {
         return { success: false, error: 'No wallet account' }
       }
 
-      const userAddress = walletClient.account.address
-      const amountWei = parseUnits(amount.toString(), 6)
-
+      if (!Number.isFinite(amount) || amount <= 0) return { success: false, error: "Invalid deposit amount" }
       // Create public client
       const publicClient = createPublicClient({
         chain: arbitrum,
@@ -246,7 +245,7 @@ export class DepositService {
         success: true,
         estimatedGasETH: estimatedETH.toFixed(6)
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[Deposit] Gas estimation error:', error)
       return {
         success: false,

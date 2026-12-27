@@ -1,3 +1,5 @@
+import { firstStatus } from '@/utils/orderStatus'
+import { errorMessage } from '@/utils/errorMessage'
 import * as hl from '@nktkas/hyperliquid'
 import type { WalletClient } from 'viem'
 import { HYPERLIQUID_CONSTANTS } from '@/constants/hyperliquid'
@@ -24,7 +26,7 @@ export class BuilderFeeService {
       // Create ExchangeClient with wallet
       const hlClient = new hl.ExchangeClient({
         transport,
-        wallet: walletClient as any // Type compatibility - viem WalletClient works with hl.ExchangeClient
+        wallet: walletClient as unknown as import('@/types/exchange').ExchangeWallet // Type compatibility - viem WalletClient works with hl.ExchangeClient
       })
 
       // Approve builder fee
@@ -36,24 +38,24 @@ export class BuilderFeeService {
       console.log('[BuilderFee] Approval response:', response)
 
       // Type-safe response handling
-      const responseData = response as any
+      const responseData = response
       
       if (responseData && responseData.status === 'ok') {
         return {
           success: true,
-          txHash: responseData.response?.data?.statuses?.[0]?.tx?.hash
+          txHash: firstStatus(response).txHash
         }
       } else {
         return {
           success: false,
-          error: responseData?.response?.data?.statuses?.[0]?.error || 'Approval failed'
+          error: firstStatus(response).error || 'Approval failed'
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[BuilderFee] Approval error:', error)
       return {
         success: false,
-        error: error.message || 'Unknown error occurred'
+        error: errorMessage(error) || 'Unknown error occurred'
       }
     }
   }

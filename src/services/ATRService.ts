@@ -86,7 +86,7 @@ export class ATRService {
 
             const atr = this.calculateATR(candles)
 
-            const currentPrice = parseFloat(candles[candles.length - 1]?.c || candles[candles.length - 1]?.close || '0')
+            const currentPrice = parseFloat(candles[candles.length - 1]?.c || '0')
 
             if (!currentPrice || currentPrice <= 0) {
                 logWarn(`[ATRService] Invalid price for ${asset}`)
@@ -116,7 +116,7 @@ export class ATRService {
         }
     }
 
-    calculateATR(candles: any[], period: number = this.period): number {
+    calculateATR(candles: {h:string; l:string; c:string; high?:string;low?:string;close?:string}[], period: number = this.period): number {
         if (candles.length < period) {
             return 0
         }
@@ -125,14 +125,14 @@ export class ATRService {
 
         for (let i = 0; i < candles.length; i++) {
             const candle = candles[i]
-            const high = parseFloat(candle.h || candle.high)
-            const low = parseFloat(candle.l || candle.low)
-            const close = parseFloat(candle.c || candle.close)
+            const high = parseFloat(candle.h)
+            const low = parseFloat(candle.l)
+
 
             if (i === 0) {
                 trueRanges.push(high - low)
             } else {
-                const prevClose = parseFloat(candles[i - 1].c || candles[i - 1].close)
+                const prevClose = parseFloat(candles[i - 1].c)
                 const tr = Math.max(
                     high - low,
                     Math.abs(high - prevClose),

@@ -1,3 +1,4 @@
+import type { RawOrder } from "@/types/exchange"
 /**
  * Trailing SL Bot Service
  * Monitors positions and moves stop-loss to breakeven when profit threshold is reached
@@ -68,11 +69,11 @@ class TrailingSLBotServiceClass {
     }
 
     // Receive global store data (called by BotProvider)
-    private globalPositions: any[] = []
-    private globalOrders: any[] = []
+    private globalPositions: import('@/types/positions').Position[] = []
+    private globalOrders: import('@/types/positions').Order[] = []
     private globalPrices: Record<string, number> = {}
 
-    updateGlobalData(data: { positions?: any[]; orders?: any[]; prices?: Record<string, number> }) {
+    updateGlobalData(data: { positions?: import('@/types/positions').Position[]; orders?: import('@/types/positions').Order[]; prices?: Record<string, number> }) {
         if (data.positions) this.globalPositions = data.positions
         if (data.orders) this.globalOrders = data.orders
         if (data.prices) this.globalPrices = data.prices
@@ -176,7 +177,7 @@ class TrailingSLBotServiceClass {
             let positions: Array<{ asset: string; side: 'long' | 'short'; entryPx: number; size: number }>
             
             if (this.globalPositions.length > 0) {
-                positions = this.globalPositions.map((p: any) => ({
+                positions = this.globalPositions.map((p) => ({
                     asset: p.coin as string,
                     side: (p.side === 'LONG' ? 'long' : 'short') as 'long' | 'short',
                     entryPx: p.entryPrice,
@@ -187,8 +188,8 @@ class TrailingSLBotServiceClass {
                 const clearinghouse = await this.infoClient.clearinghouseState({ user: this.userAddress })
                 if (!clearinghouse?.assetPositions) return
                 positions = clearinghouse.assetPositions
-                    .filter((p: any) => parseFloat(p.position.szi) !== 0)
-                    .map((p: any) => ({
+                    .filter((p) => parseFloat(p.position.szi) !== 0)
+                    .map((p) => ({
                         asset: p.position.coin as string,
                         side: (parseFloat(p.position.szi) > 0 ? 'long' : 'short') as 'long' | 'short',
                         entryPx: parseFloat(p.position.entryPx),
@@ -204,7 +205,7 @@ class TrailingSLBotServiceClass {
                 allMids = await this.infoClient.allMids()
             }
 
-            let openOrders = this.globalOrders
+            let openOrders: (RawOrder | import("@/types/positions").Order)[] = this.globalOrders
             if ((!openOrders || openOrders.length === 0) && this.userAddress) {
                 try {
                     openOrders = await this.infoClient.openOrders({ user: this.userAddress })
@@ -293,7 +294,7 @@ class TrailingSLBotServiceClass {
             }
 
             // Clean up tracked positions that are no longer open
-            const openAssets = new Set(positions.map((p: any) => p.asset))
+            const openAssets = new Set(positions.map((p) => p.asset))
             for (const asset of this.trackedPositions.keys()) {
                 if (!openAssets.has(asset)) {
                     this.trackedPositions.delete(asset)
@@ -316,19 +317,19 @@ class TrailingSLBotServiceClass {
             // Get asset index (HIP-3 aware)
             const isHip3 = position.asset.includes(':')
             const dexParam = isHip3 ? position.asset.split(':')[0] : ''
-            const meta = await (this.infoClient as any).meta(dexParam ? { dex: dexParam } : undefined)
-            const assetMeta = meta.universe.find((a: any) => a.name === position.asset)
+            const meta = await this.infoClient.meta(dexParam ? { dex: dexParam } : undefined)
+            const assetMeta = meta.universe.find((a) => a.name === position.asset)
             if (!assetMeta) {
                 this.log(`Asset ${position.asset} not found in ${dexParam || 'main'} metadata`, 'error')
                 return false
             }
             let assetIndex = meta.universe.indexOf(assetMeta)
             if (isHip3) {
-                const allDexs = await (this.infoClient as any).perpDexs()
+                const allDexs = await this.infoClient.perpDexs()
                 let dexPosition = -1
                 for (let i = 0; i < allDexs.length; i++) {
                     if (allDexs[i] !== null && allDexs[i]?.name === dexParam) {
-                        dexPosition = allDexs.slice(0, i).filter((d: any) => d !== null).length
+                        dexPosition = allDexs.slice(0, i).filter((d) => d !== null).length
                         break
                     }
                 }
@@ -341,7 +342,7 @@ class TrailingSLBotServiceClass {
             const priceStr = String(newSL)
             const isBuy = position.side === 'short'
 
-            const exchClient = this.exchClient as any
+            const exchClient = this.exchClient
             if (typeof exchClient.batchModify !== 'function') {
                 this.log('batchModify not available on ExchangeClient', 'error')
                 return false
@@ -397,7 +398,7 @@ class TrailingSLBotServiceClass {
 
     private findCurrentSL(
         position: { asset: string; side: 'long' | 'short'; entryPx: number; size: number },
-        openOrders: any[]
+        openOrders: (RawOrder | import("@/types/positions").Order)[]
     ): { oid: number; limitPx: number } | null {
         if (!openOrders || openOrders.length === 0) return null
 
@@ -406,29 +407,29 @@ class TrailingSLBotServiceClass {
             if (order.coin !== position.asset) return false
             if (!(order.reduceOnly || order.isPositionTpsl)) return false
 
-            const orderSize = Math.abs(parseFloat(order.size ?? order.sz ?? 0))
+            const orderSize = Math.abs(Number('sz' in order ? order.sz : order.size))
             return this.sizesMatch(position.size, orderSize)
         })
 
         if (tpslOrders.length === 0) return null
 
-        let slOrder: any = null
+        let slOrder: typeof openOrders[number] | null = null
         for (const order of tpslOrders) {
-            const orderPrice = parseFloat(order.limitPx)
+            const orderPrice = Number(order.limitPx)
             if (!orderPrice || isNaN(orderPrice)) continue
 
             const isProfitable = isLong ? orderPrice > position.entryPx : orderPrice < position.entryPx
             if (!isProfitable) {
                 if (!slOrder) {
                     slOrder = order
-                } else if (isLong ? orderPrice > slOrder.limitPx : orderPrice < slOrder.limitPx) {
+                } else if (isLong ? orderPrice > Number(slOrder.limitPx) : orderPrice < Number(slOrder.limitPx)) {
                     slOrder = order
                 }
             }
         }
 
         if (!slOrder) return null
-        return { oid: Number(slOrder.oid), limitPx: parseFloat(slOrder.limitPx) }
+        return { oid: Number(slOrder.oid), limitPx: Number(slOrder.limitPx) }
     }
 
     private computeNewSL(position: { side: 'long' | 'short'; entryPx: number }): number | null {
@@ -502,7 +503,7 @@ class TrailingSLBotServiceClass {
                     if (data.maxMovesPerMinute !== undefined) this.maxMovesPerMinute = data.maxMovesPerMinute
                     if (data.decisionThrottleMs !== undefined) this.decisionThrottleMs = data.decisionThrottleMs
                 }
-            } catch (e) {
+            } catch {
                 // Ignore
             }
         }

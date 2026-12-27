@@ -24,9 +24,23 @@ describe('exchange payload construction without a network client', () => {
         const payload = await builder.buildSDKOrder({...input,asset:'@1',orderType:'market',price:null})
         expect(payload.grouping).toBe('na')
         expect(payload.orders).toHaveLength(1)
-        expect(payload.orders[0].t.limit.tif).toBe('Ioc')
+        expect(payload.orders[0].t).toEqual({ limit: { tif: 'Ioc' } })
     })
     it('rejects missing size', () => {
         expect(validateOrderData({...input,size:0}).isValid).toBe(false)
+    })
+})
+
+describe('invalid numeric input', () => {
+    it.each([NaN, Infinity, -1, 0])('rejects size %s', async size => {
+        await expect(builder.buildSDKOrder({ ...input, size })).rejects.toThrow()
+    })
+    it('does not serialize a null tick as a price', async () => {
+        const invalid = new OrderBuilder({
+            getAssetIndex: async () => 0, generateCLOID: () => '0x1',
+            roundToTickSize: () => null, roundToSizeDecimals: n => n,
+            getBestBidAsk: async () => ({bestBid:99, bestAsk:101, mid:100})
+        })
+        await expect(invalid.buildSDKOrder({...input, orderType:'market'})).rejects.toThrow(/price/i)
     })
 })

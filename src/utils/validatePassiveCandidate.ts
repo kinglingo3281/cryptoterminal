@@ -9,7 +9,7 @@ type Candidate = {
 type Validation = { valid: boolean; reason?: string };
 
 function finitePositive(value: unknown): number | null {
-    if (value === null || value === undefined || typeof value === 'boolean' || (typeof value === 'string' && !value.trim())) return null;
+    if ((typeof value !== 'string' && typeof value !== 'number') || (typeof value === 'string' && !value.trim())) return null;
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : null;
 }

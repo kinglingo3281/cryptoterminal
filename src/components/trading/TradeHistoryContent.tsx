@@ -1,3 +1,4 @@
+import { useMinuteClock } from '@/hooks/useMinuteClock'
 import { useEffect, useState, useMemo } from 'react'
 import { useTradeHistory } from '@/hooks/useTradeHistory'
 import { RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -15,17 +16,12 @@ export function TradeHistoryContent({ userAddress, onStatsChange }: TradeHistory
   const [dateRange, setDateRange] = useState<'all' | '7d' | '30d' | '90d'>('all')
   const ITEMS_PER_PAGE = 100
 
-  useEffect(() => {
-    if (userAddress && fills.length === 0 && !isLoading) {
-      refresh()
-    }
-  }, [userAddress, fills.length, isLoading, refresh])
-
+  const now = useMinuteClock()
   // Filter fills by date range
   const filteredFills = useMemo(() => {
     if (dateRange === 'all') return fills
     
-    const now = Date.now()
+
     const ranges = {
       '7d': 7 * 24 * 60 * 60 * 1000,
       '30d': 30 * 24 * 60 * 60 * 1000,
@@ -33,7 +29,7 @@ export function TradeHistoryContent({ userAddress, onStatsChange }: TradeHistory
     }
     const cutoff = now - ranges[dateRange]
     return fills.filter(f => f.time >= cutoff)
-  }, [fills, dateRange])
+  }, [fills, dateRange, now])
 
   // Calculate stats for filtered fills
   const stats = useMemo(() => {
@@ -52,11 +48,6 @@ export function TradeHistoryContent({ userAddress, onStatsChange }: TradeHistory
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE
   const endIndex = startIndex + ITEMS_PER_PAGE
   const paginatedFills = filteredFills.slice(startIndex, endIndex)
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [dateRange])
 
   const formatTime = (timestamp: number) => {
     const date = new Date(timestamp)
@@ -111,7 +102,7 @@ export function TradeHistoryContent({ userAddress, onStatsChange }: TradeHistory
           {(['all', '7d', '30d', '90d'] as const).map((range) => (
             <button
               key={range}
-              onClick={() => setDateRange(range)}
+              onClick={() => { setDateRange(range); setCurrentPage(1) }}
               className={cn(
                 "px-2 py-1 text-xs rounded transition-colors",
                 dateRange === range

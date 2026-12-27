@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * ExploreService - Aggregates wallet data from TrackerService across all symbols
  * Runs in background on app start, builds leaderboard data for Explore page
@@ -238,9 +239,9 @@ class ExploreService {
       
       console.log(`[ExploreService] Aggregated ${this.walletMap.size} wallets from ${symbols.size} symbols`)
       
-    } catch (error: any) {
+    } catch (error) {
       console.error('[ExploreService] Aggregation error:', error)
-      this.data.error = error.message
+      this.data.error = errorMessage(error)
       this.data.isLoading = false
     }
     
@@ -258,14 +259,14 @@ class ExploreService {
     
     // Process fragile wallets
     if (data.fragile_wallets?.wallets) {
-      for (const fw of data.fragile_wallets.wallets as any[]) {
+      for (const fw of data.fragile_wallets.wallets) {
         this.upsertWallet({
           address: fw.wallet,
           label: fw.label,
           pnl: fw.total_pnl || 0,
           equity: fw.account_value || 0,
           totalNotional: fw.total_notional || 0,
-          leverage: fw.account_value > 0 ? (fw.total_notional / fw.account_value) : 0,
+          leverage: fw.account_value && fw.account_value > 0 ? ((fw.total_notional ?? 0) / fw.account_value) : 0,
           symbol
         })
       }
@@ -273,7 +274,7 @@ class ExploreService {
     
     // Process liquidation heatmap wallets
     if (data.liquidation_heatmap) {
-      const processLiqWallets = (levels: any[], side: 'LONG' | 'SHORT') => {
+      const processLiqWallets = (levels: import('@/store/useTrackerStore').LiquidationLevel[], side: 'LONG' | 'SHORT') => {
         for (const level of levels || []) {
           for (const w of level.top_wallets || []) {
             this.upsertWallet({
@@ -309,7 +310,7 @@ class ExploreService {
     // Debug: log API keys and top_wallets presence for size breakdown
     if (type === 'size') {
       const keysWithWallets = Object.entries(breakdown)
-        .filter(([_, e]) => e.top_wallets?.length)
+        .filter(([, e]) => e.top_wallets?.length)
         .map(([k, e]) => `${k}(${e.top_wallets?.length})`)
       console.log(`[ExploreService] ${symbol} by_size keys with top_wallets:`, keysWithWallets)
     }
@@ -318,7 +319,8 @@ class ExploreService {
       if (!entry.top_wallets) continue
       
       for (const w of entry.top_wallets) {
-        const walletData: any = {
+        const walletData: Parameters<ExploreService['upsertWallet']>[0] = {
+          pnl: w.pnl ?? 0, equity:w.balance ?? 0, totalNotional:w.size ?? 0,
           address: w.wallet,
           symbol
         }
@@ -331,7 +333,7 @@ class ExploreService {
         walletData.pnl = w.pnl || 0
         walletData.equity = w.balance || 0
         walletData.totalNotional = w.size || 0
-        walletData.side = w.side as any
+        walletData.side = w.side === 'LONG' || w.side === 'SHORT' ? w.side : undefined
         walletData.entry = w.entry || 0
         walletData.liq = w.liq || 0
         walletData.holdingTime = w.holding_time || 0

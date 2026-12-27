@@ -4,7 +4,7 @@ import type { OrderbookData, ChaseListener } from '@/types/chase'
 interface OrderbookSubscription {
   transport: WebSocketTransport
   subsClient: SubscriptionClient
-  subscription: any
+  subscription: import('@/types/exchange').Feed
   listeners: Set<ChaseListener>
   lastData: OrderbookData | null
   _updateCount: number
@@ -90,7 +90,7 @@ export class ChaseOrderbookService {
       if (transport) {
         try {
           await transport.close()
-        } catch (closeErr) {
+        } catch {
           // Ignore
         }
       }
@@ -124,17 +124,17 @@ export class ChaseOrderbookService {
   /**
    * Parse orderbook data from WebSocket
    */
-  private _parseOrderbookData(data: any, asset: string): OrderbookData {
+  private _parseOrderbookData(data: import('@/types/exchange').Book, asset: string): OrderbookData {
     const levels = data?.levels || [[], []]
     const bids = levels[0] || []
     const asks = levels[1] || []
     
-    const parsedBids: [number, number][] = bids.map((level: any) => [
+    const parsedBids: [number, number][] = bids.map((level) => [
       parseFloat(level.px),
       parseFloat(level.sz)
     ])
     
-    const parsedAsks: [number, number][] = asks.map((level: any) => [
+    const parsedAsks: [number, number][] = asks.map((level) => [
       parseFloat(level.px),
       parseFloat(level.sz)
     ])

@@ -1,13 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
+import { errorCode } from '@/utils/errorMessage'
 import { createWalletClient, custom, type WalletClient } from 'viem'
 import { arbitrum } from 'viem/chains'
 import { HYPERLIQUID_CONSTANTS } from '@/constants/hyperliquid'
 
-declare global {
-  interface Window {
-    ethereum?: any
-  }
-}
+
 
 export function useWalletConnection() {
   const [walletAddress, setWalletAddress] = useState<string | null>(null)
@@ -87,9 +84,9 @@ export function useWalletConnection() {
         setError('No accounts found')
         return false
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('[Wallet] Connection error:', err)
-      if (err.code === 4001) {
+      if (errorCode(err) === 4001) {
         setError('Connection rejected by user')
       } else {
         setError('Failed to connect wallet')
@@ -130,11 +127,11 @@ export function useWalletConnection() {
         params: [{ chainId: HYPERLIQUID_CONSTANTS.ARBITRUM_CHAIN_ID }]
       })
       return true
-    } catch (err: any) {
+    } catch (err) {
       console.error('[Wallet] Failed to switch chain:', err)
       
       // Chain not added to MetaMask
-      if (err.code === 4902) {
+      if (errorCode(err) === 4902) {
         try {
           await window.ethereum.request({
             method: 'wallet_addEthereumChain',

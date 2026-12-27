@@ -1,3 +1,4 @@
+import type { RawOrder, RawPosition } from "@/types/exchange"
 /**
  * SL/TP Bot Service (Position Defense)
  * Automatically adds stop-loss and take-profit to new positions
@@ -24,8 +25,8 @@ interface PendingVerification {
 interface TPSLResult {
     hasTP: boolean
     hasSL: boolean
-    tp: any | null
-    sl: any | null
+    tp: RawOrder | null
+    sl: RawOrder | null
 }
 
 class SLTPBotServiceClass {
@@ -69,10 +70,10 @@ class SLTPBotServiceClass {
     }
 
     // Receive global store data (called by BotProvider)
-    private globalPositions: any[] = []
-    private globalOrders: any[] = []
+    private globalPositions: import('@/types/positions').Position[] = []
+    private globalOrders: import('@/types/positions').Order[] = []
 
-    updateGlobalData(data: { positions?: any[]; orders?: any[] }) {
+    updateGlobalData(data: { positions?: import('@/types/positions').Position[]; orders?: import('@/types/positions').Order[] }) {
         if (data.positions) this.globalPositions = data.positions
         if (data.orders) this.globalOrders = data.orders
     }
@@ -147,7 +148,7 @@ class SLTPBotServiceClass {
             if (!clearinghouse?.assetPositions) return
 
             // Filter to active positions (non-zero size)
-            const activePositions = clearinghouse.assetPositions.filter((p: any) => {
+            const activePositions = clearinghouse.assetPositions.filter((p) => {
                 const size = Math.abs(parseFloat(p.position.szi))
                 return size > 0
             })
@@ -161,7 +162,7 @@ class SLTPBotServiceClass {
             for (const position of activePositions) {
                 try {
                     await this.checkPosition(position, openOrders, allMids)
-                } catch (error) {
+                } catch {
                     // Silent fail per position
                 }
             }
@@ -178,13 +179,13 @@ class SLTPBotServiceClass {
      * Check a single position for missing TP/SL
      * Matches old codebase logic exactly
      */
-    private async checkPosition(position: any, openOrders: any[], allMids: Record<string, string>) {
+    private async checkPosition(position: RawPosition, openOrders: RawOrder[], allMids: Record<string, string>) {
         const asset = position.position.coin
         const positionSize = parseFloat(position.position.szi)
         const positionSizeAbs = Math.abs(positionSize)
         const isLong = positionSize > 0
         const side: 'long' | 'short' = isLong ? 'long' : 'short'
-        const entryPrice = parseFloat(position.position.entryPx)
+
 
         // Get current market price
         const currentPrice = parseFloat(allMids[asset])
@@ -237,14 +238,14 @@ class SLTPBotServiceClass {
      * Matches by asset AND exact size (1% tolerance)
      * Classifies as TP or SL based on price relative to entry
      */
-    private findTPSLForPosition(position: any, openOrders: any[]): TPSLResult {
+    private findTPSLForPosition(position: RawPosition, openOrders: RawOrder[]): TPSLResult {
         const asset = position.position.coin
         const positionSize = Math.abs(parseFloat(position.position.szi))
         const isLong = parseFloat(position.position.szi) > 0
         const entryPrice = parseFloat(position.position.entryPx)
 
         // Filter reduce-only orders for this asset with matching size
-        const tpslOrders = openOrders.filter((order: any) => {
+        const tpslOrders = openOrders.filter((order) => {
             // Must match asset
             if (order.coin !== asset) return false
 
@@ -261,8 +262,8 @@ class SLTPBotServiceClass {
         })
 
         // Classify as TP or SL based on price relative to entry
-        let tp: any = null
-        let sl: any = null
+        let tp: RawOrder | null = null
+        let sl: RawOrder | null = null
 
         for (const order of tpslOrders) {
             const orderPrice = parseFloat(order.limitPx)
@@ -314,19 +315,19 @@ class SLTPBotServiceClass {
         try {
             const isHip3 = asset.includes(':')
             const dexParam = isHip3 ? asset.split(':')[0] : ''
-            const meta = await (this.infoClient as any).meta(dexParam ? { dex: dexParam } : undefined)
-            const assetMeta = meta.universe.find((a: any) => a.name === asset)
+            const meta = await this.infoClient.meta(dexParam ? { dex: dexParam } : undefined)
+            const assetMeta = meta.universe.find((a) => a.name === asset)
             if (!assetMeta) {
                 this.log(`Asset ${asset} not found in ${dexParam || 'main'} metadata`, 'error')
                 return false
             }
             let assetIndex = meta.universe.indexOf(assetMeta)
             if (isHip3) {
-                const allDexs = await (this.infoClient as any).perpDexs()
+                const allDexs = await this.infoClient.perpDexs()
                 let dexPosition = -1
                 for (let i = 0; i < allDexs.length; i++) {
                     if (allDexs[i] !== null && allDexs[i]?.name === dexParam) {
-                        dexPosition = allDexs.slice(0, i).filter((d: any) => d !== null).length
+                        dexPosition = allDexs.slice(0, i).filter((d) => d !== null).length
                         break
                     }
                 }
@@ -529,7 +530,7 @@ class SLTPBotServiceClass {
                     this.defaultSlPct = data.defaultSlPct || 2.0
                     this.defaultTpPct = data.defaultTpPct || 2.0
                 }
-            } catch (e) {
+            } catch {
                 // Ignore
             }
         }

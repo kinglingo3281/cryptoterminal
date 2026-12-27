@@ -1,15 +1,10 @@
 "use client"
+import { useMinuteClock } from '@/hooks/useMinuteClock'
+import { errorMessage } from '@/utils/errorMessage'
+import { firstStatus } from '@/utils/orderStatus'
 
 import { useState, useMemo, useEffect } from "react"
-import {
-    LayoutList,
-    Copy,
-    Wallet,
-    ClipboardList,
-    Timer,
-    History,
-    Sparkles
-} from "lucide-react"
+import { LayoutList, Wallet, ClipboardList, History, Sparkles } from "lucide-react"
 import { cn, formatPrice } from "@/lib/utils"
 import { getAssetDisplayName, getHip3Badge, isSpotStablecoin } from '@/lib/spot-display'
 import { AISignalsPanel } from "./AISignalsPanel"
@@ -49,7 +44,7 @@ const TABS = [
     { id: 'signals' as TabId, label: 'AI Signals', icon: Sparkles, special: true },
 ]
 
-const mapRawOrderToOrder = (order: any): Order => {
+const mapRawOrderToOrder = (order: import('@/types/exchange').RawOrder): Order => {
     const rawCoin = String(order.coin || '')
     const dexName = order.dex || ''
     const coin = dexName && dexName !== 'main' && rawCoin && !rawCoin.includes(':')
@@ -86,7 +81,7 @@ const mapRawOrderToOrder = (order: any): Order => {
     }
 }
 
-const mapRawPositionToPosition = (assetPos: any, dexName = ''): Position | null => {
+const mapRawPositionToPosition = (assetPos: import('@/types/exchange').RawPosition, dexName = ''): Position | null => {
     const pos = assetPos?.position
     if (!pos) return null
 
@@ -110,10 +105,10 @@ const mapRawPositionToPosition = (assetPos: any, dexName = ''): Position | null 
     return {
         coin,
         size,
-        entryPrice: parseFloat(pos.entryPx || 0),
-        unrealizedPnl: parseFloat(pos.unrealizedPnl || 0),
+        entryPrice: Number(pos.entryPx || 0),
+        unrealizedPnl: Number(pos.unrealizedPnl || 0),
         side: size > 0 ? 'LONG' : 'SHORT',
-        leverage: parseFloat(pos.leverage?.value || 1),
+        leverage: Number(pos.leverage?.value ?? 1),
         liquidationPrice,
         tp: null,
         sl: null,
@@ -129,17 +124,18 @@ export function PositionsTable({ onSignalClick, onAssetClick }: PositionsTablePr
     const { user } = useUserStore()
     const [showCloseAllModal, setShowCloseAllModal] = useState(false)
     const [showCancelAllModal, setShowCancelAllModal] = useState(false)
-    const [historyStats, setHistoryStats] = useState({ totalFills: 0, totalVolume: 0, totalFees: 0, realizedPnl: 0 })
+    const [, setHistoryStats] = useState({ totalFills: 0, totalVolume: 0, totalFees: 0, realizedPnl: 0 })
     
     // Calculate new signals count (signals from last 15 minutes)
+    const now = useMinuteClock()
     const newSignalsCount = useMemo(() => {
-        const fifteenMinutesAgo = Date.now() - (15 * 60 * 1000)
+        const fifteenMinutesAgo = now - (15 * 60 * 1000)
         return allTrades.filter(signal => {
             const timestamp = signal.file_timestamp || signal.created_at || signal.timestamp
             if (!timestamp) return false
             return new Date(timestamp).getTime() > fifteenMinutesAgo
         }).length
-    }, [allTrades])
+    }, [allTrades, now])
 
     const renderTabContent = () => {
         switch (activeTab) {
@@ -267,15 +263,15 @@ interface PositionsContentProps {
 }
 
 function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelAllModal, setShowCancelAllModal, onAssetClick }: PositionsContentProps) {
-    const { positions, accountSummary, isUsingFallback, orders } = usePositionsStore()
+    const { positions, isUsingFallback, orders } = usePositionsStore()
     const { apiKeys, user } = useUserStore()
     const spotPrices = useSpotPricesStore(state => state.prices)
     const { startChase } = useChaseTracker()
     
     const [showCloseModal, setShowCloseModal] = useState(false)
     const [selectedPosition, setSelectedPosition] = useState<string | null>(null)
-    const [showModifyOrderModal, setShowModifyOrderModal] = useState(false)
-    const [selectedOrderForModify, setSelectedOrderForModify] = useState<Order | null>(null)
+
+
     const [showModifyPositionModal, setShowModifyPositionModal] = useState(false)
     const [selectedPositionForModify, setSelectedPositionForModify] = useState<Position | null>(null)
     const [orderClient, setOrderClient] = useState<HyperliquidOrderClient | null>(null)
@@ -294,17 +290,17 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
         }
     }, [apiKeys])
 
-    useEffect(() => {
-        if (!showCancelAllModal) {
-            setCancelAllOrdersData(orders)
-        }
-    }, [orders, showCancelAllModal])
+    const [showCancelAllModalWasOpen, trackCancelAllOrdersData] = useState(showCancelAllModal)
+    if (showCancelAllModal !== showCancelAllModalWasOpen) {
+        trackCancelAllOrdersData(showCancelAllModal)
+        if (showCancelAllModal) setCancelAllOrdersData(orders)
+    }
 
-    useEffect(() => {
-        if (!showCloseAllModal) {
-            setCloseAllPositionsData(positions)
-        }
-    }, [positions, showCloseAllModal])
+    const [showCloseAllModalWasOpen, trackCloseAllPositionsData] = useState(showCloseAllModal)
+    if (showCloseAllModal !== showCloseAllModalWasOpen) {
+        trackCloseAllPositionsData(showCloseAllModal)
+        if (showCloseAllModal) setCloseAllPositionsData(positions)
+    }
 
     useEffect(() => {
         if (!showCancelAllModal || !orderClient || !user?.wallet_address) return
@@ -338,7 +334,7 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
                 const states = await client.getAllUserStates(walletAddress)
                 const mapped = states.reduce<Position[]>((acc, { dex, state }) => {
                     const assetPositions = state?.assetPositions || []
-                    assetPositions.forEach((assetPos: any) => {
+                    assetPositions.forEach((assetPos) => {
                         const mappedPos = mapRawPositionToPosition(assetPos, dex || '')
                         if (mappedPos) {
                             acc.push(mappedPos)
@@ -395,7 +391,7 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
     
     // Helper to detect TP/SL orders for a position (based on ModifyOrderModal logic)
     const detectPositionTPSL = (position: Position): { tp: number | null, sl: number | null } => {
-        const positionSize = Math.abs(position.size)
+
         const entryPrice = position.entryPrice
         const isLong = position.side === 'LONG'
         
@@ -464,9 +460,9 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
                 console.error('[PositionsTable] Modify TP/SL failed:', result.error)
                 toast.error(result.error || 'Modify TP/SL failed')
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[PositionsTable] Error modifying TP/SL:', error)
-            toast.error(error.message)
+            toast.error(errorMessage(error))
         }
     }
     
@@ -542,9 +538,9 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
                     return
                 }
 
-                const status = orderResult.result?.response?.data?.statuses?.[0]
-                const oid = orderResult.oid || status?.resting?.oid || status?.filled?.oid
-                const wasFilledImmediately = Boolean(status?.filled?.oid)
+                const status = firstStatus(orderResult)
+                const oid = status.oid
+                const wasFilledImmediately = Boolean(status.filled)
 
                 if (oid && !wasFilledImmediately) {
                     const chaseSettings: ChaseSettings = {
@@ -579,9 +575,9 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
                     }
                 }
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[PositionsTable] Error closing position:', error)
-            toast.error(error.message)
+            toast.error(errorMessage(error))
         } finally {
             setSelectedPosition(null)
         }
@@ -605,9 +601,9 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
             } else {
                 toast.error(`Cancel failed: ${result.errors.join(', ')}`)
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[PositionsTable] Error cancelling all orders:', error)
-            toast.error(`Cancel failed: ${error.message}`)
+            toast.error(`Cancel failed: ${errorMessage(error)}`)
         }
     }
     
@@ -633,9 +629,9 @@ function PositionsContent({ showCloseAllModal, setShowCloseAllModal, showCancelA
             } else {
                 toast.error(`Close failed: ${result.errors.join(', ')}`)
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[PositionsTable] Error closing all positions:', error)
-            toast.error(`Close failed: ${error.message}`)
+            toast.error(`Close failed: ${errorMessage(error)}`)
         }
     }
     
@@ -806,11 +802,11 @@ function OrdersContent({ showCancelAllModal, setShowCancelAllModal, onAssetClick
         }
     }, [apiKeys])
 
-    useEffect(() => {
-        if (!showCancelAllModal) {
-            setCancelAllOrdersData(orders)
-        }
-    }, [orders, showCancelAllModal])
+    const [showCancelAllModalWasOpen, trackCancelAllOrdersData] = useState(showCancelAllModal)
+    if (showCancelAllModal !== showCancelAllModalWasOpen) {
+        trackCancelAllOrdersData(showCancelAllModal)
+        if (showCancelAllModal) setCancelAllOrdersData(orders)
+    }
 
     useEffect(() => {
         if (!showCancelAllModal || !orderClient || !user?.wallet_address) return
@@ -851,9 +847,9 @@ function OrdersContent({ showCancelAllModal, setShowCancelAllModal, onAssetClick
             } else {
                 toast.error(`Cancel failed: ${result.errors.join(', ')}`)
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[PositionsTable] Error cancelling all orders:', error)
-            toast.error(`Cancel failed: ${error.message}`)
+            toast.error(`Cancel failed: ${errorMessage(error)}`)
         }
     }
     
@@ -892,9 +888,9 @@ function OrdersContent({ showCancelAllModal, setShowCancelAllModal, onAssetClick
                 console.error('[PositionsTable] Modify order failed:', result.error)
                 toast.error(result.error || 'Modify TP/SL failed')
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[PositionsTable] Error modifying order:', error)
-            toast.error(error.message)
+            toast.error(errorMessage(error))
         }
     }
     
@@ -914,8 +910,8 @@ function OrdersContent({ showCancelAllModal, setShowCancelAllModal, onAssetClick
                 console.error('[PositionsTable] Cancel failed:', result.error)
                 toast.error(`Cancel failed: ${result.error}`)
             }
-        } catch (error: any) {
-            toast.error(error.message)
+        } catch (error) {
+            toast.error(errorMessage(error))
         }
     }
     
@@ -1327,15 +1323,6 @@ function BalancesContent() {
                     ))}
                 </tbody>
             </table>
-        </div>
-    )
-}
-
-function EmptyTabContent({ title, description }: { title: string; description: string }) {
-    return (
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
-            <h3 className="text-sm font-medium">{title}</h3>
-            <p className="text-xs opacity-70">{description}</p>
         </div>
     )
 }

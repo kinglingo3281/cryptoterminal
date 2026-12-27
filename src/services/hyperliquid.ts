@@ -1,3 +1,4 @@
+import type { AssetMeta } from "@/types/exchange"
 import * as hl from '@nktkas/hyperliquid';
 import { ethers } from 'ethers';
 
@@ -58,7 +59,7 @@ export class HyperliquidService {
     private subClient: hl.SubscriptionClient | null = null;
 
     // Cache
-    private meta: any = null;
+    private meta: AssetMeta | null = null;
     private assetMap: Map<string, number> = new Map(); // Symbol -> Index
     private assetMetadataCache: Map<string, { szDecimals: number; priceDecimals: number }> = new Map();
 
@@ -95,10 +96,10 @@ export class HyperliquidService {
 
     async loadMetadata() {
         this.meta = await this.infoClient.meta();
-        this.meta.universe.forEach((asset: any, index: number) => {
+        this.meta.universe.forEach((asset, index: number) => {
             this.assetMap.set(asset.name, index);
             // Cache szDecimals for formatting
-            const szDecimals = parseInt(asset.szDecimals) || 4;
+            const szDecimals = asset.szDecimals ?? 4;
             this.assetMetadataCache.set(asset.name, {
                 szDecimals: szDecimals,
                 priceDecimals: 6 - szDecimals // Hyperliquid uses MAX_DECIMALS = 6 for perps
@@ -108,16 +109,16 @@ export class HyperliquidService {
         
         // Also load HIP-3 DEX metadata
         try {
-            const dexs = await (this.infoClient as any).perpDexs();
-            const hip3Dexs = (dexs || []).filter((d: any) => d !== null && d?.name);
+            const dexs = await this.infoClient.perpDexs();
+            const hip3Dexs = (dexs || []).filter((d) => d !== null).filter(d => d.name);
             for (const dex of hip3Dexs) {
                 try {
-                    const dexMeta = await this.infoClient.meta({ dex: dex.name } as any);
+                    const dexMeta = await this.infoClient.meta({ dex: dex.name });
                     if (dexMeta?.universe) {
-                        dexMeta.universe.forEach((asset: any, index: number) => {
+                        dexMeta.universe.forEach((asset, index: number) => {
                             const fullName = asset.name.includes(':') ? asset.name : `${dex.name}:${asset.name}`;
                             this.assetMap.set(fullName, index);
-                            const szDecimals = parseInt(asset.szDecimals) || 4;
+                            const szDecimals = asset.szDecimals ?? 4;
                             this.assetMetadataCache.set(fullName, {
                                 szDecimals: szDecimals,
                                 priceDecimals: 6 - szDecimals
@@ -170,10 +171,10 @@ export class HyperliquidService {
 
             // Cache metadata
             this.meta = meta;
-            this.meta.universe.forEach((asset: any, index: number) => {
+            this.meta.universe.forEach((asset, index: number) => {
                 this.assetMap.set(asset.name, index);
                 // Cache szDecimals for formatting
-                const szDecimals = parseInt(asset.szDecimals) || 4;
+                const szDecimals = asset.szDecimals ?? 4;
                 this.assetMetadataCache.set(asset.name, {
                     szDecimals: szDecimals,
                     priceDecimals: 6 - szDecimals
@@ -182,8 +183,8 @@ export class HyperliquidService {
 
             // Combine metadata with prices
             const assets = meta.universe
-                .filter((asset: any) => !asset.isDelisted)
-                .map((asset: any) => ({
+                .filter((asset) => !asset.isDelisted)
+                .map((asset) => ({
                     name: asset.name,
                     price: parseFloat(allMids[asset.name]) || 0,
                     maxLeverage: asset.maxLeverage || 20,
@@ -218,7 +219,7 @@ export class HyperliquidService {
      */
     async getAssetDisplayNameAsync(assetName: string): Promise<string> {
         if (!this.allAssetsCache) {
-            try { await this.getAllAssets() } catch (_) {}
+            try { await this.getAllAssets() } catch {}
         }
         return this.getAssetDisplayName(assetName)
     }
@@ -274,13 +275,13 @@ export class HyperliquidService {
             const allAssets: UnifiedAsset[] = []
 
             // 1. Get all DEXs (null = main, others = HIP-3)
-            const dexs: any[] = await (this.infoClient as any).perpDexs()
+            const dexs = await this.infoClient.perpDexs()
 
             // 2. Fetch metaAndAssetCtxs for each DEX in parallel
-            const dexPromises = dexs.map(async (dex: any) => {
+            const dexPromises = dexs.map(async (dex) => {
                 const dexName = dex === null ? '' : dex.name
                 try {
-                    const result = await (this.infoClient as any).metaAndAssetCtxs(
+                    const result = await this.infoClient.metaAndAssetCtxs(
                         dexName ? { dex: dexName } : undefined
                     )
                     return { dexName, meta: result[0], ctxs: result[1] }
@@ -290,7 +291,7 @@ export class HyperliquidService {
                 }
             })
 
-            const dexResults = (await Promise.all(dexPromises)).filter(Boolean) as any[]
+            const dexResults = (await Promise.all(dexPromises)).filter(item => item != null)
 
             for (const { dexName, meta, ctxs } of dexResults) {
                 const isMainDex = !dexName
@@ -298,9 +299,9 @@ export class HyperliquidService {
                 // Cache main DEX metadata
                 if (isMainDex) {
                     this.meta = meta
-                    meta.universe.forEach((asset: any, index: number) => {
+                    meta.universe.forEach((asset, index: number) => {
                         this.assetMap.set(asset.name, index)
-                        const szDecimals = parseInt(asset.szDecimals) || 4
+                        const szDecimals = asset.szDecimals ?? 4
                         this.assetMetadataCache.set(asset.name, {
                             szDecimals,
                             priceDecimals: 6 - szDecimals
@@ -308,7 +309,7 @@ export class HyperliquidService {
                     })
                 }
 
-                meta.universe.forEach((asset: any, i: number) => {
+                meta.universe.forEach((asset, i: number) => {
                     if (asset.isDelisted) return
                     const ctx = ctxs[i]
                     if (!ctx) return
@@ -328,14 +329,14 @@ export class HyperliquidService {
                         volume24h: parseFloat(ctx.dayNtlVlm) || 0,
                         openInterest: (parseFloat(ctx.openInterest) || 0) * markPx,
                         maxLeverage: asset.maxLeverage || 20,
-                        szDecimals: parseInt(asset.szDecimals) || 4
+                        szDecimals: asset.szDecimals ?? 4
                     })
                 })
             }
 
             // 3. Fetch spot assets
             try {
-                const spotResult = await (this.infoClient as any).spotMetaAndAssetCtxs()
+                const spotResult = await this.infoClient.spotMetaAndAssetCtxs()
                 const spotMeta = spotResult[0]
                 const spotCtxs = spotResult[1]
 
@@ -349,7 +350,7 @@ export class HyperliquidService {
                 console.log(`[Hyperliquid] Spot token map: ${tokenMap.size} tokens`)
 
                 if (spotMeta.universe) {
-                    spotMeta.universe.forEach((pair: any, i: number) => {
+                    spotMeta.universe.forEach((pair, i: number) => {
                         const ctx = spotCtxs[i]
                         if (!ctx) return
 
@@ -380,7 +381,7 @@ export class HyperliquidService {
                         }
 
                         // Get szDecimals from base token metadata
-                        const baseTokenMeta = spotMeta.tokens?.find((t: any) => t.index === pair.tokens[0])
+                        const baseTokenMeta = spotMeta.tokens?.find((t) => t.index === pair.tokens[0])
                         const spotSzDecimals = baseTokenMeta?.szDecimals ?? 2
 
                         allAssets.push({
@@ -461,17 +462,17 @@ export class HyperliquidService {
     }
 
     // Direct subscription passthrough with dynamic interval
-    subscribeToCandles(symbol: string, interval: CandleInterval, callback: (data: any) => void) {
+    subscribeToCandles(symbol: string, interval: CandleInterval, callback: (data: import('@/types/exchange').Candle) => void) {
         if (!this.subClient) return;
         return this.subClient.candle({ coin: symbol, interval: interval }, callback);
     }
 
-    subscribeToL2(symbol: string, callback: (data: any) => void) {
+    subscribeToL2(symbol: string, callback: (data: import('@/types/exchange').Book) => void) {
         if (!this.subClient) return;
         return this.subClient.l2Book({ coin: symbol }, callback);
     }
 
-    subscribeToTrades(symbol: string, callback: (data: any) => void) {
+    subscribeToTrades(symbol: string, callback: (data: import('@/types/exchange').Prints) => void) {
         if (!this.subClient) return;
         return this.subClient.trades({ coin: symbol }, callback);
     }
@@ -490,7 +491,7 @@ export class HyperliquidService {
         interval: CandleInterval = '15m',
         startTime?: number,
         endTime?: number
-    ): Promise<any[]> {
+    ) {
         try {
             const now = Date.now();
             const end = endTime || now;
@@ -604,18 +605,18 @@ export class HyperliquidService {
         // Spot assets: resolve from spotMeta
         if (symbol.startsWith('@')) {
             try {
-                const spotMeta = await (this.infoClient as any).spotMeta()
+                const spotMeta = await this.infoClient.spotMeta()
                 const pairIndex = parseInt(symbol.substring(1))
-                const pair = spotMeta?.universe?.find((p: any) => p.index === pairIndex)
+                const pair = spotMeta?.universe?.find((p) => p.index === pairIndex)
                 if (pair) {
                     const baseTokenIndex = pair.tokens[0]
-                    const baseToken = spotMeta.tokens?.find((t: any) => t.index === baseTokenIndex)
+                    const baseToken = spotMeta.tokens?.find((t) => t.index === baseTokenIndex)
                     const szDecimals = baseToken?.szDecimals ?? 2
                     const priceDecimals = Math.max(0, 6 - szDecimals)
                     this.assetMetadataCache.set(symbol, { szDecimals, priceDecimals })
                     return { szDecimals, priceDecimals }
                 }
-            } catch (e) {
+            } catch {
                 console.warn(`[Hyperliquid] Failed to get spot metadata for ${symbol}`)
             }
         }
@@ -723,29 +724,29 @@ export class HyperliquidService {
     /**
      * Get user portfolio (PnL history, account value history, volume) by time period
      */
-    async getPortfolio(userAddress: string): Promise<any> {
-        return await (this.infoClient as any).portfolio({ user: userAddress });
+    async getPortfolio(userAddress: string) {
+        return await this.infoClient.portfolio({ user: userAddress });
     }
 
     /**
      * Get perps clearinghouse state (account equity, margin, positions)
      */
-    async getClearinghouseState(userAddress: string): Promise<any> {
-        return await (this.infoClient as any).clearinghouseState({ user: userAddress });
+    async getClearinghouseState(userAddress: string) {
+        return await this.infoClient.clearinghouseState({ user: userAddress });
     }
 
     /**
      * Get spot clearinghouse state (token balances)
      */
-    async getSpotClearinghouseState(userAddress: string): Promise<any> {
-        return await (this.infoClient as any).spotClearinghouseState({ user: userAddress });
+    async getSpotClearinghouseState(userAddress: string) {
+        return await this.infoClient.spotClearinghouseState({ user: userAddress });
     }
 
     /**
      * Get user fees (fee rates, daily volume, fee schedule)
      */
-    async getUserFees(userAddress: string): Promise<any> {
-        return await (this.infoClient as any).userFees({ user: userAddress });
+    async getUserFees(userAddress: string) {
+        return await this.infoClient.userFees({ user: userAddress });
     }
 }
 

@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { errorMessage } from '@/utils/errorMessage'
 import { Position } from "@/types/positions"
 import { cn } from "@/lib/utils"
 import { useUserStore } from "@/store/useUserStore"
@@ -60,8 +61,8 @@ export function PairPositionCard({ longPosition, shortPosition }: PairPositionCa
       if (!result.success) {
         setErrorText(result.error || 'Close failed')
       }
-    } catch (error: any) {
-      setErrorText(error?.message || 'Close failed')
+    } catch (error) {
+      setErrorText(errorMessage(error) || 'Close failed')
     } finally {
       setIsClosing(false)
     }
@@ -89,8 +90,8 @@ export function PairPositionCard({ longPosition, shortPosition }: PairPositionCa
         const errors = [longResult.error, shortResult.error].filter(Boolean).join(' | ')
         setErrorText(errors || 'Close failed')
       }
-    } catch (error: any) {
-      setErrorText(error?.message || 'Close failed')
+    } catch (error) {
+      setErrorText(errorMessage(error) || 'Close failed')
     } finally {
       setIsClosing(false)
     }

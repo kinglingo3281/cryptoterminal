@@ -44,7 +44,7 @@ export interface BotCommand {
   command_type: BotCommandType
   payload: BotCommandPayload
   status: 'pending' | 'received' | 'executed' | 'failed'
-  result?: any
+  result?: unknown
   created_at: string
   executed_at?: string
 }
@@ -120,7 +120,7 @@ export interface CloseCommandPayload {
 
 export interface CommandResult {
   success: boolean
-  data?: any
+  data?: unknown
   error?: string
 }
 
@@ -156,9 +156,7 @@ export interface StopChaseCommandPayload {
   asset?: string      // OR stop all chases for asset
 }
 
-export interface StopAllChasesCommandPayload {
-  // Empty - stops all active chases
-}
+export type StopAllChasesCommandPayload = Record<string, never>
 
 export interface StartGridCommandPayload {
   asset: string
@@ -246,9 +244,7 @@ export interface GetAtrCommandPayload {
   timeframe?: string       // Optional: 1m, 5m, 15m, 1h, 4h (default 15m)
 }
 
-export interface GetSymbolsCommandPayload {
-  // No params - returns all available symbols with data
-}
+export type GetSymbolsCommandPayload = Record<string, never>
 
 // ============================================================================
 // Bot Control Command Payloads
@@ -264,17 +260,13 @@ export interface BotStopCommandPayload {
   bot: BotType | 'all'
 }
 
-export interface BotStatusCommandPayload {
-  // No params - returns status of all bots
-}
+export type BotStatusCommandPayload = Record<string, never>
 
 // ============================================================================
 // Settings Command Payloads
 // ============================================================================
 
-export interface GetAutotradeSettingsPayload {
-  // No params - returns all autotrade settings
-}
+export type GetAutotradeSettingsPayload = Record<string, never>
 
 export interface SetAutotradeModePayload {
   mode: 'volume' | 'advanced'

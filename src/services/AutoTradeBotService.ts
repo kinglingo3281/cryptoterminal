@@ -1,3 +1,5 @@
+import type { AssetMeta } from "@/types/exchange"
+import type { AutomationSettings } from "@/types/exchange"
 /**
  * Auto Trade Bot Service
  * Processes signals and executes trades based on filters from automation store
@@ -10,7 +12,7 @@ import { toast } from 'sonner'
 import { validatePassiveCandidate } from '../utils/validatePassiveCandidate'
 import { roundPerpPrice, roundAssetQuantity, nextClientOrderId } from '../utils/orderMath'
 import type { TradeSignal, Position, OpenOrder } from './autoTrade/types'
-import { applyFiltersWithStats, applyIntraBatchFiltering, normalizeAssetName } from './autoTrade/filters'
+import { applyFiltersWithStats, applyIntraBatchFiltering } from './autoTrade/filters'
 
 class AutoTradeBotServiceClass {
     private enabled = false
@@ -42,7 +44,7 @@ class AutoTradeBotServiceClass {
     
     // Global data from store (updated by BotProvider)
     private globalAccountValue: number = 0
-    private assetMetaCache: any[] = []
+    private assetMetaCache: AssetMeta["universe"] = []
     private lastMetaCacheTime: number = 0
     
     // CLOID generation for order tracking
@@ -63,8 +65,8 @@ class AutoTradeBotServiceClass {
     private SIGNAL_RETENTION_DURATION = 10 * 60 * 1000 // 10 minutes
     
     // SSE subscription bound handler
-    private boundHandleNewTrades: ((payload: any) => void) | null = null
-    private boundHandleAllTrades: ((trades: any[]) => void) | null = null
+    private boundHandleNewTrades: ((payload: { trades?: TradeSignal[] }) => void) | null = null
+    private boundHandleAllTrades: ((trades: TradeSignal[]) => void) | null = null
     private sseSubscribed = false
 
     constructor() {
@@ -105,7 +107,7 @@ class AutoTradeBotServiceClass {
      * Get effective max longs/shorts based on mode
      * Store now handles risk level presets, so values are already correct
      */
-    private getEffectivePositionLimits(store: any): { maxLongs: number; maxShorts: number } {
+    private getEffectivePositionLimits(store: AutomationSettings): { maxLongs: number; maxShorts: number } {
         // Store already has correct values based on mode and risk level
         // Volume mode: setRiskLevel applies preset with correct maxLongs/maxShorts
         // Advanced mode: user-entered values are used directly
@@ -235,7 +237,7 @@ class AutoTradeBotServiceClass {
                 }
                 await this.cancelExcessOrders(longCount, shortCount, limits)
             }
-        } catch (e) {
+        } catch {
             // Silent fail - this runs frequently
         }
     }
@@ -248,7 +250,7 @@ class AutoTradeBotServiceClass {
         if (this.sseSubscribed) return
         
         // Handler for new trades (real-time updates)
-        this.boundHandleNewTrades = (payload: any) => {
+        this.boundHandleNewTrades = (payload: { trades?: TradeSignal[] }) => {
             if (!this.enabled) return
             if (payload?.trades) {
                 this.accumulateSignals(payload.trades)
@@ -256,7 +258,7 @@ class AutoTradeBotServiceClass {
         }
         
         // Handler for all trades (initial load / reconnect)
-        this.boundHandleAllTrades = (trades: any[]) => {
+        this.boundHandleAllTrades = (trades: TradeSignal[]) => {
             if (!this.enabled) return
             if (trades && trades.length > 0) {
                 this.accumulateSignals(trades)
@@ -290,7 +292,7 @@ class AutoTradeBotServiceClass {
     /**
      * Accumulate signals into persistent storage (like reference's globalIncomingTrades)
      */
-    private accumulateSignals(trades: any[]) {
+    private accumulateSignals(trades: TradeSignal[]) {
         if (!trades || trades.length === 0) return
         
         const now = Date.now()
@@ -320,7 +322,7 @@ class AutoTradeBotServiceClass {
         // Cleanup old signals (older than 10 minutes)
         const cutoff = now - this.SIGNAL_RETENTION_DURATION
         this.incomingSignals = this.incomingSignals.filter(signal => {
-            const signalTime = (signal as any)._accumulatedAt || 
+            const signalTime = signal._accumulatedAt ||
                 new Date(signal.file_timestamp || signal.created_at || 0).getTime()
             return signalTime > cutoff
         })
@@ -450,8 +452,8 @@ class AutoTradeBotServiceClass {
             // Fetch positions
             const clearinghouse = await this.infoClient.clearinghouseState({ user: this.userAddress })
             this.currentPositions = (clearinghouse?.assetPositions || [])
-                .filter((p: any) => parseFloat(p.position.szi) !== 0)
-                .map((p: any) => ({
+                .filter((p) => parseFloat(p.position.szi) !== 0)
+                .map((p) => ({
                     asset: p.position.coin,
                     side: parseFloat(p.position.szi) > 0 ? 'long' : 'short',
                     size: Math.abs(parseFloat(p.position.szi)),
@@ -461,8 +463,8 @@ class AutoTradeBotServiceClass {
             // Fetch open orders (critical for order layering check)
             const openOrders = await this.infoClient.openOrders({ user: this.userAddress })
             this.currentOpenOrders = (openOrders || [])
-                .filter((o: any) => !o.reduceOnly && !o.isPositionTpsl) // Only entry orders, not TP/SL
-                .map((o: any) => ({
+                .filter((o) => !o.reduceOnly && !('isPositionTpsl' in o && Boolean(o.isPositionTpsl))) // Only entry orders, not TP/SL
+                .map((o) => ({
                     asset: o.coin,
                     side: o.side === 'B' ? 'long' : 'short',
                     size: parseFloat(o.sz),
@@ -692,7 +694,7 @@ class AutoTradeBotServiceClass {
     /**
      * Check position limits before placing order (prevents race conditions during batch)
      */
-    private async checkPositionLimits(signal: TradeSignal, store: any): Promise<{ allowed: boolean; reason?: string }> {
+    private async checkPositionLimits(signal: TradeSignal, store: AutomationSettings): Promise<{ allowed: boolean; reason?: string }> {
         try {
             // Refresh positions from API for accurate count
             await this.fetchPositionsFromAPI(true)
@@ -712,7 +714,7 @@ class AutoTradeBotServiceClass {
             }
             
             return { allowed: true }
-        } catch (e) {
+        } catch {
             return { allowed: false, reason: 'Could not verify current position limits' }
         }
     }
@@ -764,7 +766,7 @@ class AutoTradeBotServiceClass {
                         })
                         this.log(`[Limit Monitor] ✓ Cancelled LONG order: ${order.asset} @ $${order.price}`, 'success')
                         await new Promise(resolve => setTimeout(resolve, 100))
-                    } catch (e) {
+                    } catch {
                         // Ignore individual cancel errors
                     }
                 }
@@ -783,7 +785,7 @@ class AutoTradeBotServiceClass {
                         })
                         this.log(`[Limit Monitor] ✓ Cancelled SHORT order: ${order.asset} @ $${order.price}`, 'success')
                         await new Promise(resolve => setTimeout(resolve, 100))
-                    } catch (e) {
+                    } catch {
                         // Ignore individual cancel errors
                     }
                 }
@@ -798,7 +800,7 @@ class AutoTradeBotServiceClass {
     /**
      * Execute order with retry mechanism (0s, 15s, 45s delays)
      */
-    private async executeOrderWithRetry(signal: TradeSignal, store: any, maxRetries = 3): Promise<{ success: boolean; error?: string }> {
+    private async executeOrderWithRetry(signal: TradeSignal, store: AutomationSettings, maxRetries = 3): Promise<{ success: boolean; error?: string }> {
         const retryDelays = [0, 15000, 45000] // 0s, 15s, 45s
         
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -850,7 +852,7 @@ class AutoTradeBotServiceClass {
     /**
      * Get human-readable string of active filters
      */
-    private getActiveFiltersString(store: any): string {
+    private getActiveFiltersString(store: AutomationSettings): string {
         const filters: string[] = []
         if (store.blacklistedAssets.length > 0) filters.push(`Blacklist(${store.blacklistedAssets.length})`)
         
@@ -874,7 +876,7 @@ class AutoTradeBotServiceClass {
     /**
      * Count enabled filters for logging
      */
-    private countEnabledFilters(store: any): number {
+    private countEnabledFilters(store: AutomationSettings): number {
         let count = 0
         if (store.blacklistedAssets.length > 0) count++
         // Signal types
@@ -895,24 +897,24 @@ class AutoTradeBotServiceClass {
     /**
      * Apply filters with step-by-step UI console logging
      */
-    private async executeTrade(signal: TradeSignal, store: any) {
+    private async executeTrade(signal: TradeSignal, store: AutomationSettings) {
         if (!this.exchClient) throw new Error('Not initialized')
 
         // Get asset metadata (HIP-3 aware)
         const isHip3 = signal.asset.includes(':')
         const dexParam = isHip3 ? signal.asset.split(':')[0] : ''
-        const meta = await (this.infoClient as any).meta(dexParam ? { dex: dexParam } : undefined)
-        const assetMeta = meta.universe.find((a: any) => a.name === signal.asset)
+        const meta = await this.infoClient.meta(dexParam ? { dex: dexParam } : undefined)
+        const assetMeta = meta.universe.find((a) => a.name === signal.asset)
         if (!assetMeta) throw new Error(`Asset ${signal.asset} not found in ${dexParam || 'main'} DEX`)
         let assetIndex = meta.universe.indexOf(assetMeta)
 
         // Compute absolute index for HIP-3 assets
         if (isHip3) {
-            const allDexs = await (this.infoClient as any).perpDexs()
+            const allDexs = await this.infoClient.perpDexs()
             let dexPosition = -1
             for (let i = 0; i < allDexs.length; i++) {
                 if (allDexs[i] !== null && allDexs[i]?.name === dexParam) {
-                    dexPosition = allDexs.slice(0, i).filter((d: any) => d !== null).length
+                    dexPosition = allDexs.slice(0, i).filter((d) => d !== null).length
                     break
                 }
             }
@@ -932,7 +934,7 @@ class AutoTradeBotServiceClass {
         const cloid = this.generateCLOID()
         
         // Build orders array - entry + optional TP/SL bundled together
-        const orders: any[] = []
+        const orders: import('@/types/exchange').OrderBatch['orders'] = []
         const hasTPSL = signal.target_price || signal.stop_price
         
         // Entry order - use GTC limit at entry price
@@ -1005,17 +1007,17 @@ class AutoTradeBotServiceClass {
         try {
             const isHip3 = assetSymbol.includes(':')
             const dexParam = isHip3 ? assetSymbol.split(':')[0] : ''
-            const meta = await (this.infoClient as any).meta(dexParam ? { dex: dexParam } : undefined)
-            const relativeIndex = meta.universe.findIndex((a: any) => a.name === assetSymbol)
+            const meta = await this.infoClient.meta(dexParam ? { dex: dexParam } : undefined)
+            const relativeIndex = meta.universe.findIndex((a) => a.name === assetSymbol)
             if (relativeIndex === -1) return null
 
             let assetIndex = relativeIndex
             if (isHip3) {
-                const allDexs = await (this.infoClient as any).perpDexs()
+                const allDexs = await this.infoClient.perpDexs()
                 let dexPosition = -1
                 for (let i = 0; i < allDexs.length; i++) {
                     if (allDexs[i] !== null && allDexs[i]?.name === dexParam) {
-                        dexPosition = allDexs.slice(0, i).filter((d: any) => d !== null).length
+                        dexPosition = allDexs.slice(0, i).filter((d) => d !== null).length
                         break
                     }
                 }
@@ -1038,7 +1040,7 @@ class AutoTradeBotServiceClass {
      * Round price to proper tick size based on asset's szDecimals + 5 sig figs rule
      * Matches BrowserHyperliquidClient.roundToTickSize()
      */
-    private roundPrice(price: number, assetMeta: any): string {
+    private roundPrice(price: number, assetMeta: AssetMeta["universe"][number]): string {
         return String(roundPerpPrice(price, 6 - (assetMeta?.szDecimals ?? 3)) ?? 0)
     }
     
@@ -1046,7 +1048,7 @@ class AutoTradeBotServiceClass {
      * Round size to asset's szDecimals
      * Matches BrowserHyperliquidClient.roundToSizeDecimals() EXACTLY
      */
-    private roundSize(size: number, assetMeta: any): string {
+    private roundSize(size: number, assetMeta: AssetMeta["universe"][number]): string {
         return String(roundAssetQuantity(size, assetMeta?.szDecimals ?? 5) ?? 0)
     }
     
@@ -1070,7 +1072,7 @@ class AutoTradeBotServiceClass {
         return price.toFixed(2)
     }
 
-    private async calculatePositionSize(signal: TradeSignal, store: any, assetMeta: any): Promise<number> {
+    private async calculatePositionSize(signal: TradeSignal, store: AutomationSettings, assetMeta: AssetMeta["universe"][number]): Promise<number> {
         const positionSizeStr = store.positionSize || '2.5%'
         const entryPrice = signal.entry_price
         
@@ -1086,7 +1088,7 @@ class AutoTradeBotServiceClass {
             try {
                 const clearinghouse = await this.infoClient.clearinghouseState({ user: this.userAddress! })
                 accountValue = parseFloat(clearinghouse?.marginSummary?.accountValue || '0')
-            } catch (e) {
+            } catch {
                 this.log('Failed to fetch account value', 'error')
                 return 0
             }

@@ -1,3 +1,4 @@
+import type { RawOrder } from "@/types/exchange"
 /**
  * Cancel Bot Service
  * Monitors and cancels unfilled orders after timeout
@@ -56,9 +57,9 @@ class CancelBotServiceClass {
     }
 
     // Receive orders from global store (called by BotProvider)
-    private globalOrders: any[] = []
+    private globalOrders: import('@/types/positions').Order[] = []
 
-    updateOrders(orders: any[]) {
+    updateOrders(orders: import('@/types/positions').Order[]) {
         this.globalOrders = orders
     }
 
@@ -115,7 +116,7 @@ class CancelBotServiceClass {
 
         try {
             // Use global orders from store (synced by BotProvider), fallback to API
-            let openOrders: any[]
+            let openOrders: (RawOrder | import("@/types/positions").Order)[]
             
             if (this.globalOrders.length > 0) {
                 openOrders = this.globalOrders
@@ -126,7 +127,7 @@ class CancelBotServiceClass {
             
             // Filter to ENTRY orders only (non-reduce-only, non-TP/SL, non-spot)
             // This ensures we only cancel perp entry orders, not position protection or spot orders
-            const entryOrders = openOrders.filter((o: any) => {
+            const entryOrders = openOrders.filter((o) => {
                 // Skip spot orders (start with @)
                 if (o.coin?.startsWith('@')) return false
                 // Skip reduce-only orders (TP/SL are reduce-only)
@@ -154,7 +155,7 @@ class CancelBotServiceClass {
                     const side = order.side === 'A' ? 'SELL' : 
                                  order.side === 'B' ? 'BUY' : 
                                  order.side // Already parsed (BUY/SELL/LONG/SHORT)
-                    const size = order.sz || order.size
+                    const size = ('sz' in order ? order.sz : order.size)
                     const price = order.limitPx
                     
                     this.trackedOrders.set(orderId, {
@@ -189,7 +190,7 @@ class CancelBotServiceClass {
 
             // Check for orders to cancel
             const timeoutMs = this.cancelTimeoutMinutes * 60 * 1000
-            for (const [orderId, orderData] of this.trackedOrders) {
+            for (const [, orderData] of this.trackedOrders) {
                 const age = now - orderData.originalTimestamp
                 if (age >= timeoutMs) {
                     const ageMinutes = Math.floor(age / 60000)
@@ -210,8 +211,8 @@ class CancelBotServiceClass {
             // Get asset index (HIP-3 aware: pass dex param and compute absolute index)
             const isHip3 = orderData.asset.includes(':')
             const dexParam = isHip3 ? orderData.asset.split(':')[0] : ''
-            const meta = await (this.infoClient as any).meta(dexParam ? { dex: dexParam } : undefined)
-            const relativeIndex = meta.universe.findIndex((a: any) => a.name === orderData.asset)
+            const meta = await this.infoClient.meta(dexParam ? { dex: dexParam } : undefined)
+            const relativeIndex = meta.universe.findIndex((a) => a.name === orderData.asset)
             if (relativeIndex === -1) {
                 this.log(`Asset ${orderData.asset} not found in ${dexParam || 'main'} metadata`, 'error')
                 return false
@@ -219,11 +220,11 @@ class CancelBotServiceClass {
 
             let assetIndex = relativeIndex
             if (isHip3) {
-                const allDexs = await (this.infoClient as any).perpDexs()
+                const allDexs = await this.infoClient.perpDexs()
                 let dexPosition = -1
                 for (let i = 0; i < allDexs.length; i++) {
                     if (allDexs[i] !== null && allDexs[i]?.name === dexParam) {
-                        dexPosition = allDexs.slice(0, i).filter((d: any) => d !== null).length
+                        dexPosition = allDexs.slice(0, i).filter((d) => d !== null).length
                         break
                     }
                 }
@@ -232,7 +233,7 @@ class CancelBotServiceClass {
                 }
             }
 
-            let result: any
+            let result
             
             // Check if we should use CLOID (starts with 0x) or regular OID
             if (orderData.cloid && String(orderData.cloid).startsWith('0x')) {
@@ -284,7 +285,7 @@ class CancelBotServiceClass {
         }
     }
     
-    private loadDataFromStorage(): { settings: any; orders: any } {
+    private loadDataFromStorage(): { settings: {enabled?:boolean;cancelTimeoutMinutes?:number;limitOnly?:boolean}; orders: Record<string, TrackedOrder> } {
         if (typeof window === 'undefined') {
             return { settings: {}, orders: {} }
         }
@@ -293,7 +294,7 @@ class CancelBotServiceClass {
             if (stored) {
                 return JSON.parse(stored)
             }
-        } catch (e) {
+        } catch {
             // Ignore
         }
         return { settings: {}, orders: {} }
@@ -311,7 +312,7 @@ class CancelBotServiceClass {
             
             // Load tracked orders (persisted across page refreshes)
             if (data.orders) {
-                this.trackedOrders = new Map(Object.entries(data.orders).map(([k, v]: [string, any]) => [k, v as TrackedOrder]))
+                this.trackedOrders = new Map(Object.entries(data.orders).map(([k, v]) => [k, v as TrackedOrder]))
             }
         }
     }

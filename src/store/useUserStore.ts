@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 
 interface APICredentials {
-  [key: string]: any;
+  apiKey?: string;
+  apiSecret?: string;
+  publicAddress?: string;
+  [key: string]: unknown;
 }
 
 interface UserData {
@@ -45,7 +48,8 @@ export const useUserStore = create<UserStore>((set) => ({
   
   removeAPIKey: (provider) => set((state) => {
     if (!state.apiKeys) return state;
-    const { [provider]: _, ...remainingKeys } = state.apiKeys;
+    const remainingKeys = { ...state.apiKeys };
+    delete remainingKeys[provider];
     return { apiKeys: Object.keys(remainingKeys).length > 0 ? remainingKeys : null };
   }),
   

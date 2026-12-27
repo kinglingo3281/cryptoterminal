@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState, useEffect } from "react"
 import { Modal } from "@/components/ui/Modal"
@@ -34,8 +35,8 @@ export function DepositModal({ isOpen, onClose, onDeposit, isProcessing, walletC
       await onDeposit(amountNum)
       setAmount("")
       onClose()
-    } catch (err: any) {
-      setError(err.message || "Deposit failed")
+    } catch (err) {
+      setError(errorMessage(err) || "Deposit failed")
     }
   }
 

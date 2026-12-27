@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState } from "react"
 import { Modal } from "@/components/ui/Modal"
@@ -44,8 +45,8 @@ export function TransferModal({ isOpen, onClose, onTransfer, isProcessing }: Tra
       await onTransfer(amountNum, toPerp)
       setAmount("")
       onClose()
-    } catch (err: any) {
-      setError(err.message || "Transfer failed")
+    } catch (err) {
+      setError(errorMessage(err) || "Transfer failed")
     }
   }
 

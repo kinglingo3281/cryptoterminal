@@ -3,7 +3,7 @@ import { useChaseStore } from '@/store/useChaseStore'
 import { ChaseService } from '@/services/ChaseService'
 import { HyperliquidOrderClient } from '@/services/HyperliquidOrderClient'
 import { useUserStore } from '@/store/useUserStore'
-import type { ChaseSettings, ChaseData } from '@/types/chase'
+import type { ChaseSettings } from '@/types/chase'
 import type { Order } from '@/types/positions'
 
 export function useChaseTracker() {
@@ -27,7 +27,7 @@ export function useChaseTracker() {
     orderClient.initialize(apiKeys.hyperliquid.apiKey).then(() => {
       serviceRef.current = new ChaseService(orderClient)
       console.log('[useChaseTracker] ChaseService initialized')
-      console.log('[useChaseTracker] Order client wallet:', (orderClient as any).wallet?.address)
+      console.log('[useChaseTracker] Order client wallet:', orderClient.publicAddress)
     }).catch(error => {
       console.error('[useChaseTracker] Failed to initialize ChaseService:', error)
     })

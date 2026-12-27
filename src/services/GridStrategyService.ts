@@ -1,3 +1,5 @@
+import { errorMessage } from '@/utils/errorMessage'
+import { firstStatus } from '@/utils/orderStatus'
 /**
  * Grid Strategy Service
  * Creates multiple chase orders at different tick/percent distances
@@ -5,13 +7,13 @@
  */
 
 import { HyperliquidOrderClient } from './HyperliquidOrderClient'
-import type { GridConfig, GridState, GridOrder, GridResult } from '@/types/grid'
+import type { GridConfig, GridState, GridResult } from '@/types/grid'
 import type { ChaseSettings } from '@/types/chase'
 import { toast } from 'sonner'
 
 interface ChaseTracker {
-  startChase: (orderId: string, orderData: any, settings: ChaseSettings) => Promise<any>
-  stopChase: (chaseId: string) => Promise<any>
+  startChase: (orderId: string, orderData: import('@/types/positions').Order, settings: ChaseSettings) => Promise<{ success: boolean; chaseId?: string; error?: string } | undefined>
+  stopChase: (chaseId: string) => Promise<unknown>
 }
 
 export class GridStrategyService {
@@ -152,11 +154,11 @@ export class GridStrategyService {
             reduceOnly: false,
             dex: gridIsHip3 ? config.asset.split(':')[0] : 'main',
             isHip3: gridIsHip3
-          } as any,
+          },
           chaseSettings
         )
 
-        if (chase?.success) {
+        if (chase?.success && chase.chaseId) {
           gridState.orders.push({
             side: meta.side,
             level: meta.level,
@@ -183,9 +185,9 @@ export class GridStrategyService {
 
       return { success: true, gridId, ordersPlaced: gridState.orders.length }
 
-    } catch (error: any) {
+    } catch (error) {
       console.error('[GRID] Error starting grid:', error)
-      return { success: false, error: error.message }
+      return { success: false, error: errorMessage(error) }
     } finally {
       this.assetLocks.delete(config.asset)
     }
@@ -215,9 +217,9 @@ export class GridStrategyService {
       toast.info('Grid stopped', { description: grid.asset })
 
       return { success: true }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[GRID] Error stopping grid:', error)
-      return { success: false, error: error.message }
+      return { success: false, error: errorMessage(error) }
     }
   }
 
@@ -235,14 +237,14 @@ export class GridStrategyService {
   private async getTickSize(asset: string, bestBid: number, bestAsk: number): Promise<number> {
     try {
       // Get szDecimals from metadata
-      await (this.orderClient as any).getAssetIndex(asset)
-      const szDecimals = (this.orderClient as any).assetSzDecimals
+      await this.orderClient.getAssetIndex(asset)
+      const szDecimals = this.orderClient.assetSzDecimals
 
       if (szDecimals !== undefined && szDecimals !== null) {
         const priceDecimals = 6 - szDecimals
         return Math.pow(10, -priceDecimals)
       }
-    } catch (e) {
+    } catch {
       console.warn('[GRID] Could not get szDecimals, using fallback')
     }
 
@@ -257,8 +259,10 @@ export class GridStrategyService {
 
   private roundToTickSize(price: number): number {
     // Use orderClient's rounding if available
-    if (typeof (this.orderClient as any).roundToTickSize === 'function') {
-      return (this.orderClient as any).roundToTickSize(price)
+    if (typeof this.orderClient.roundToTickSize === 'function') {
+      const rounded = this.orderClient.roundToTickSize(price)
+        if (rounded === null) throw new Error("Invalid grid price")
+        return rounded
     }
     // Fallback: round to 6 decimals
     return Math.round(price * 1000000) / 1000000
@@ -289,8 +293,7 @@ export class GridStrategyService {
           slPrice: null
         })
 
-        const oid = result.result?.response?.data?.statuses?.[0]?.resting?.oid ||
-                     result.result?.response?.data?.statuses?.[0]?.filled?.oid
+        const oid = firstStatus(result).oid
 
         results.push({ oid: oid || null, price: order.price, side: order.side, size: order.size })
       } catch (error) {

@@ -1,4 +1,5 @@
 import type { Order } from '@/types/positions'
+import { firstStatus } from '@/utils/orderStatus'
 
 export class ChaseUtils {
   /**
@@ -37,32 +38,8 @@ export class ChaseUtils {
   /**
    * Extract order ID from various response formats
    */
-  static extractOrderId(result: any): string | null {
-    if (!result) return null
-    
-    // NEW: Direct OID field (now returned from HyperliquidOrderClient)
-    if (result.oid) return String(result.oid)
-    
-    // Legacy paths
-    if (result.orderId) return String(result.orderId)
-    
-    // Try nested response structure (resting = limit order, filled = immediate fill)
-    if (result.response?.data?.statuses?.[0]?.resting?.oid) {
-      return String(result.response.data.statuses[0].resting.oid)
-    }
-    
-    if (result.response?.data?.statuses?.[0]?.filled?.oid) {
-      return String(result.response.data.statuses[0].filled.oid)
-    }
-    
-    if (result.response?.data?.statuses?.[0]?.oid) {
-      return String(result.response.data.statuses[0].oid)
-    }
-    
-    if (result.data?.oid) return String(result.data.oid)
-    
-    console.warn('[ChaseUtils] Could not extract OID from result:', result)
-    return null
+  static extractOrderId(result: unknown): string | null {
+    return firstStatus(result).oid ?? null
   }
 
   /**
@@ -143,7 +120,7 @@ export class ChaseUtils {
   /**
    * Validate chase settings
    */
-  static validateSettings(settings: any): { valid: boolean; error?: string } {
+  static validateSettings(settings: import('@/types/chase').ChaseSettings): { valid: boolean; error?: string } {
     if (settings.isPercent) {
       if (!settings.percentDistance || settings.percentDistance <= 0 || settings.percentDistance > 10) {
         return { valid: false, error: 'Percentage distance must be between 0.01% and 10%' }

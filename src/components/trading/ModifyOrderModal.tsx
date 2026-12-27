@@ -231,7 +231,7 @@ export function ModifyOrderModal({ isOpen, onClose, order, orders, currentPrice,
             tp: newTP ? { price: newTP, isMarket: tpOrderType === 'market' } : undefined,
             sl: newSL ? { price: newSL, isMarket: slOrderType === 'market' } : undefined,
             ordersToCancel
-        }).catch((error: any) => {
+        }).catch((error) => {
             console.error('[ModifyOrderModal] Error:', error)
         })
     }

@@ -7,7 +7,7 @@ import { usePositionsStore } from '@/store/usePositionsStore';
 import { useSpotPricesStore } from '@/store/useSpotPricesStore';
 
 export function LoginButton() {
-  const { isAuthenticated, privyUser, user, login, logout, isLoading } = useAuth();
+  const { isAuthenticated, privyUser, login, logout, isLoading } = useAuth();
   const [showDropdown, setShowDropdown] = useState(false);
   const accountSummary = usePositionsStore(state => state.accountSummary);
   const spotPrices = useSpotPricesStore(state => state.prices);

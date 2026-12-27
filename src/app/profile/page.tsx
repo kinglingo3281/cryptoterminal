@@ -1,8 +1,9 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
-import { User, Copy, Key, Plus, Eye, EyeOff, Trash2, Check, Bot, Shield, Loader2 } from "lucide-react"
+import { User, Copy, Key, Plus, Eye, EyeOff, Trash2, Check, Shield, Loader2 } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 import { AddAPIKeyModal } from "@/components/auth/AddAPIKeyModal"
 import { CreateAgentModal } from "@/components/modals/CreateAgentModal"
@@ -23,11 +24,7 @@ function ProfilePageInner() {
     const { fills, stats: tradeStats, isLoading: historyLoading, refresh: refreshHistory } = useTradeHistory(walletAddress)
 
     // Fetch trade history when wallet address becomes available (e.g. after adding API key)
-    useEffect(() => {
-        if (walletAddress && fills.length === 0 && !historyLoading) {
-            refreshHistory()
-        }
-    }, [walletAddress, fills.length, historyLoading, refreshHistory])
+
 
     // Calculate win rate from closing trades
     const winRate = (() => {
@@ -91,8 +88,8 @@ function ProfilePageInner() {
             } else {
                 setFeeStatus(result.error || 'Approval failed')
             }
-        } catch (err: any) {
-            setFeeStatus(err.message || 'Approval failed')
+        } catch (err) {
+            setFeeStatus(errorMessage(err) || 'Approval failed')
         } finally {
             setIsApprovingFee(false)
         }
@@ -342,7 +339,7 @@ function ProfilePageInner() {
 
                         {apiKeys && Object.keys(apiKeys).length > 0 ? (
                             <div className="space-y-4">
-                                {Object.entries(apiKeys).map(([provider, credentials]: [string, any]) => (
+                                {Object.entries(apiKeys).map(([provider, credentials]) => (
                                     <div key={provider} className="bg-card border border-border rounded-lg p-6">
                                         <div className="flex items-start justify-between mb-4">
                                             <div className="flex items-center gap-3">
@@ -374,7 +371,7 @@ function ProfilePageInner() {
                                                         {"•".repeat(32)}
                                                     </code>
                                                     <button
-                                                        onClick={() => copyToClipboard(credentials.apiKey, `${provider}-key`)}
+                                                        onClick={() => copyToClipboard(credentials.apiKey ?? '', `${provider}-key`)}
                                                         className="p-2 hover:bg-secondary rounded-lg transition-colors"
                                                     >
                                                         {copiedKey === `${provider}-key` ? (
@@ -411,7 +408,7 @@ function ProfilePageInner() {
                                                         )}
                                                     </button>
                                                     <button
-                                                        onClick={() => copyToClipboard(credentials.apiSecret, `${provider}-secret`)}
+                                                        onClick={() => copyToClipboard(credentials.apiSecret ?? '', `${provider}-secret`)}
                                                         className="p-2 hover:bg-secondary rounded-lg transition-colors"
                                                     >
                                                         {copiedKey === `${provider}-secret` ? (

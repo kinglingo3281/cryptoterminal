@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { useTrackerSSE } from '@/hooks/useTrackerSSE'
@@ -13,13 +14,13 @@ import { StrongSignalBanner } from '@/components/trading/AlphaDashboard/StrongSi
 import { BreakdownTables } from '@/components/trading/AlphaDashboard/BreakdownTables'
 import { PreyWallets } from '@/components/trading/AlphaDashboard/PreyWallets'
 import { PositionAlertsTable } from '@/components/trading/AlphaDashboard/PositionAlertsTable'
-import { PerpSignalsPanel } from '@/components/trading/AlphaDashboard/PerpSignalsPanel'
+
 import { OrderbookHeatmap } from '@/components/trading/AlphaDashboard/OrderbookHeatmap'
 
 const TRADE_SIZE_PRESETS = ['100', '250', '500', '1000', '2500', '5000']
 
 export default function AlphaPage() {
-    const { connectionState, currentData, reconnect, getTimeSinceUpdate } = useTrackerSSE()
+    const { connectionState, currentData, reconnect } = useTrackerSSE()
     const { 
         selectedSymbol, 
         setSelectedSymbol, 
@@ -108,7 +109,7 @@ export default function AlphaPage() {
                 source: 'alpha-dashboard'
             }
 
-            const result = await executeQuickTrade(tradeSignal as any, `$${tradeSize}`, false, {
+            const result = await executeQuickTrade(tradeSignal, `$${tradeSize}`, false, {
                 enableChase: true,
                 autoSlTp: true
             })
@@ -119,9 +120,9 @@ export default function AlphaPage() {
                 console.error('[AlphaDash] Trade failed:', result.error)
                 toast.error(`Trade failed: ${result.error}`)
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[AlphaDash] Trade error:', error)
-            toast.error(error.message)
+            toast.error(errorMessage(error))
         } finally {
             setIsTrading(false)
         }
@@ -373,8 +374,8 @@ export default function AlphaPage() {
                                             hot_zone_pct: currentData.breakdown?.hot_zone_pct || currentData.summary?.hot_zone_pct,
                                             total_positions: currentData.breakdown?.total_positions || currentData.summary?.total_positions,
                                             filtered_positions: currentData.breakdown?.filtered_positions || currentData.summary?.filtered_positions,
-                                            avg_leverage: currentData.breakdown?.avg_leverage || (currentData as any).summary?.avg_leverage,
-                                            coverage_pct: currentData.breakdown?.coverage_pct || (currentData as any).summary?.coverage_pct,
+                                            avg_leverage: currentData.breakdown?.avg_leverage || currentData.summary?.avg_leverage,
+                                            coverage_pct: currentData.breakdown?.coverage_pct || currentData.summary?.coverage_pct,
                                         }}
                                         symbol={selectedSymbol}
                                     />

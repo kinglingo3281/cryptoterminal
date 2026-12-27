@@ -1,8 +1,8 @@
 import { useAutomationStore } from '@/store/useAutomationStore'
 import type { CommandHandler } from './types'
 
-export const executeAutomationCommand: CommandHandler = async (command, context) => {
-    const {executeQuickTrade,allTrades,user,apiKeys,orderClientRef,chaseServiceRef,gridServiceRef,log} = context
+export const executeAutomationCommand: CommandHandler = async (command) => {
+
     switch (command.command_type) {        case 'bot_start': {
           const payload = command.payload as { bot: string }
           const store = useAutomationStore.getState()
@@ -109,7 +109,7 @@ export const executeAutomationCommand: CommandHandler = async (command, context)
               mm: {
                 enabled: store.mmBotEnabled,
                 pricing_mode: store.mmPricingMode,
-                active_pairs: Object.values(store.mmPairSettings).filter((p: any) => p.enabled).length
+                active_pairs: Object.values(store.mmPairSettings).filter((p) => p.enabled).length
               }
             }
           }
@@ -203,7 +203,7 @@ export const executeAutomationCommand: CommandHandler = async (command, context)
         }
 
         case 'set_advanced_filters': {
-          const payload = command.payload as any
+          const payload = command.payload as import('@/types/bot-commands').SetAdvancedFiltersPayload
           const store = useAutomationStore.getState()
           const updated: string[] = []
 

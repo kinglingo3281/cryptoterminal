@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import React, { useRef, useEffect, useState } from "react";
 import { motion, AnimatePresence } from 'framer-motion';
@@ -19,7 +20,7 @@ interface ChartWidgetProps {
     onHideQuickTrade?: () => void;
 }
 
-const chartStyles: any = {
+const chartStyles = {
     candle: {
         type: 'candle_solid',
         bar: {
@@ -141,14 +142,14 @@ const chartStyles: any = {
 
 export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHideQuickTrade }: ChartWidgetProps) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const chartRef = useRef<any>(null);
+    const chartRef = useRef<(InstanceType<typeof import('@klinecharts/pro').KLineChartPro> & {dispose?: () => void}) | null>(null);
     const symbolRef = useRef(symbol);
     const datafeedRef = useRef<HyperliquidDatafeed | null>(null);
     const [initialPrice, setInitialPrice] = useState(0);
     const [chartReady, setChartReady] = useState(false);
     const orders = usePositionsStore(state => state.orders);
-    const overlayIdsRef = useRef<string[]>([]);
-    const chartInstanceRef = useRef<any>(null);
+
+    const chartInstanceRef = useRef<import('klinecharts').Chart | null>(null);
 
     useEffect(() => { 
         symbolRef.current = symbol; 
@@ -157,14 +158,17 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
     // Derive the API-facing coin for subscriptions/lookups
     const apiCoin = coin || (symbol.includes('-') ? symbol.split('-')[0] : symbol);
 
+    const latestCoin = useRef(apiCoin);
+    useEffect(() => { latestCoin.current = apiCoin; }, [apiCoin]);
+
     // Fetch real price for the QuickTradeWidget
     useEffect(() => {
         const fetchPrice = async () => {
             try {
                 const allMids = await hyperliquid.getMarketData();
                 const price = parseFloat(allMids[apiCoin]);
-                if (price && price > 0) setInitialPrice(price);
-            } catch (e) { /* QuickTradeWidget will get price from L2 sub anyway */ }
+                if (latestCoin.current === apiCoin && price > 0) setInitialPrice(price);
+            } catch { /* QuickTradeWidget will get price from L2 sub anyway */ }
         };
         fetchPrice();
     }, [apiCoin]);
@@ -178,8 +182,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
             return;
         }
 
-        // Set flag IMMEDIATELY to prevent duplicate init during async operations
-        chartRef.current = 'INITIALIZING' as any;
+        let disposed = false;
 
         const container = containerRef.current; // Capture for closure
 
@@ -188,9 +191,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
             datafeedRef.current = new HyperliquidDatafeed();
         }
 
-        // APPROACH 1: Force browser reflow to ensure container has dimensions
-        const rect = container.getBoundingClientRect();
-        // console.log('[CHART INIT] Container dimensions before init:', rect.width, 'x', rect.height);
+
         
         // APPROACH 2: Use requestAnimationFrame to defer until after paint cycle
         requestAnimationFrame(() => {
@@ -198,6 +199,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
 
         // Dynamic import to avoid SSR issues
         import('@klinecharts/pro').then(({ KLineChartPro }) => {
+            if (disposed) return;
             const watermarkImg = document.createElement('img');
             watermarkImg.src = '/evlogo-short-green.svg';
             watermarkImg.style.opacity = '0.08';
@@ -215,8 +217,8 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
                 container: container,
                 watermark: watermarkImg,
                 symbol: {
-                    ticker: apiCoin,
-                    name: apiCoin,
+                    ticker: latestCoin.current,
+                    name: latestCoin.current,
                     exchange: 'Hyperliquid'
                 },
                 period: { 
@@ -238,7 +240,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
                     { multiplier: 1, timespan: 'month', text: 'M' }
                 ],
                 theme: 'dark',
-                styles: chartStyles,
+                styles: chartStyles as import('klinecharts').DeepPartial<import('klinecharts').Styles>,
                 locale: 'en-US',
                 datafeed: datafeedRef.current!
             });
@@ -251,7 +253,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
             setTimeout(() => {
                 try {
                     // Access underlying klinecharts instance via container query
-                    const container = chartRef.current?._container;
+                    const container = containerRef.current;
                     if (!container) return;
                     
                     const chartElement = container.querySelector('[k-line-chart-id]') as HTMLElement;
@@ -304,17 +306,9 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
             }, 800);
             
             // Log final container size after chart init
-            const finalRect = container.getBoundingClientRect();
+
             // console.log('[CHART INIT] Final container dimensions:', container.getBoundingClientRect().width, 'x', container.getBoundingClientRect().height);
             // console.log('[CHART INIT] Container offsetWidth/Height:', container.offsetWidth, 'x', container.offsetHeight);
-            
-            // Expose to window for manual testing
-            (window as any).__klinechart = chartRef.current;
-            // Development helper: expose period change function for testing
-            (window as any).__testPeriodChange = (multiplier: number, timespan: string, text: string) => {
-                chartRef.current?.setPeriod({ multiplier, timespan, text });
-            };
-            // console.log('[CHART] Test command available: window.__testPeriodChange(1, "minute", "1m")');
             
             // Add tooltips after chart is initialized
             setTimeout(() => {
@@ -394,10 +388,12 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
         });
 
         return () => {
-            if (chartRef.current && typeof chartRef.current.dispose === 'function') {
-                chartRef.current.dispose();
-                chartRef.current = null;
-            }
+            disposed = true;
+            chartRef.current?.dispose?.();
+            datafeedRef.current?.dispose();
+            datafeedRef.current = null;
+            chartRef.current = null;
+            chartInstanceRef.current = null;
         };
     }, []);
 
@@ -456,7 +452,6 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
     }, []);
 
     useEffect(() => {
-        // Only update symbol if chart is fully initialized (not 'INITIALIZING' string)
         if (chartRef.current && typeof chartRef.current === 'object' && chartRef.current.setSymbol) {
             // Clear cached chart instance so overlays get recreated properly
             chartInstanceRef.current = null;
@@ -468,9 +463,9 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
             });
             
             // After symbol change, reset the chart view to fit new data
-            setTimeout(() => {
+            const resetTimer = setTimeout(() => {
                 try {
-                    const container = chartRef.current?._container;
+                    const container = containerRef.current;
                     if (!container) return;
                     
                     const chartElement = container.querySelector('[k-line-chart-id]') as HTMLElement;
@@ -501,6 +496,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
                     console.error('[Chart] Error resetting view:', e);
                 }
             }, 800);
+            return () => clearTimeout(resetTimer);
         }
     }, [apiCoin]);
 
@@ -515,7 +511,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
         let actualChart = chartInstanceRef.current;
         
         if (!actualChart) {
-            const container = chartRef.current._container;
+            const container = containerRef.current;
             if (!container) return;
             
             const chartElement = container.querySelector('[k-line-chart-id]') as HTMLElement;
@@ -577,7 +573,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
             // Remove existing overlays when no orders
             try {
                 actualChart.removeOverlay({ groupId: 'orderLines' });
-            } catch (e) {
+            } catch {
                 // Ignore
             }
             return;
@@ -586,7 +582,7 @@ export function ChartWidget({ symbol = "HYPE", coin, showQuickTrade = true, onHi
             // Remove old order overlays by group
             try {
                 actualChart.removeOverlay({ groupId: 'orderLines' });
-            } catch (e) {
+            } catch {
                 // Ignore
             }
             
@@ -669,7 +665,7 @@ function QuickTradeWidget({ currentPrice: initialPrice, symbol, apiCoin, onClose
             setPosition({ x: pw - ww - 12, y: 12 });
             hasPositioned.current = true;
         }
-    });
+    }, []);
 
     // Data State
     const [bestBid, setBestBid] = React.useState<number>(initialPrice);
@@ -692,12 +688,14 @@ function QuickTradeWidget({ currentPrice: initialPrice, symbol, apiCoin, onClose
 
     // Subscribe to L2 Data
     React.useEffect(() => {
-        let unsubscribe: (() => void) | undefined;
 
+
+        let disposed = false;
+        let feed: Awaited<ReturnType<typeof hyperliquid.subscribeToL2>>;
         const initSub = async () => {
             await hyperliquid.initWebSocket();
-            const handleData = (data: any) => {
-                if (data.coin !== coinRef.current) return;
+            const handleData = (data: import('@/types/exchange').Book) => {
+                if (disposed || data.coin !== coinRef.current) return;
                 const levels = data.levels;
                 if (!levels) return;
                 const bids = levels[0];
@@ -705,9 +703,11 @@ function QuickTradeWidget({ currentPrice: initialPrice, symbol, apiCoin, onClose
                 if (bids && bids.length > 0) setBestBid(parseFloat(bids[0].px));
                 if (asks && asks.length > 0) setBestAsk(parseFloat(asks[0].px));
             };
-            unsubscribe = await hyperliquid.subscribeToL2(apiCoin, handleData) as (() => void) | undefined;
+            if (disposed) return;
+            feed = await hyperliquid.subscribeToL2(apiCoin, handleData);
+            if (disposed) await feed?.unsubscribe();
         };
-        initSub();
+        initSub().catch(console.error);
 
         const handleClickOutside = (e: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -715,8 +715,12 @@ function QuickTradeWidget({ currentPrice: initialPrice, symbol, apiCoin, onClose
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
-        return () => { document.removeEventListener('mousedown', handleClickOutside); };
-    }, [apiCoin, initialPrice]);
+        return () => {
+            disposed = true;
+            void feed?.unsubscribe().catch(console.error);
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, [apiCoin]);
 
     // Format price with smart decimals
     const formatPrice = (price: number) => {
@@ -775,8 +779,8 @@ function QuickTradeWidget({ currentPrice: initialPrice, symbol, apiCoin, onClose
             } else {
                 setFeedback({ type: 'error', msg: result.error?.slice(0, 30) || 'Failed' });
             }
-        } catch (err: any) {
-            setFeedback({ type: 'error', msg: err.message?.slice(0, 30) || 'Error' });
+        } catch (err) {
+            setFeedback({ type: 'error', msg: errorMessage(err)?.slice(0, 30) || 'Error' });
         } finally {
             setTimeout(() => setFeedback(null), 2500);
         }

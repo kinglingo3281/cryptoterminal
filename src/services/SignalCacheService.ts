@@ -12,6 +12,7 @@
  */
 
 import type { TradeSignal } from '@/hooks/useTradeDataManager'
+import { compareValues } from '@/utils/compareValues'
 
 const MAX_SIGNALS = 100
 
@@ -104,7 +105,7 @@ class SignalCacheServiceClass {
     if (filters.sortBy) {
       const sortOrder = filters.sortOrder === 'asc' ? 1 : -1
       filtered.sort((a, b) => {
-        let valueA: any, valueB: any
+        let valueA: unknown, valueB: unknown
         
         switch (filters.sortBy) {
           case 'file_timestamp':
@@ -128,7 +129,7 @@ class SignalCacheServiceClass {
             valueB = b[filters.sortBy as keyof TradeSignal] || ''
         }
         
-        return (valueA > valueB ? 1 : valueA < valueB ? -1 : 0) * sortOrder
+        return (compareValues(valueA, valueB)) * sortOrder
       })
     }
     
@@ -177,7 +178,7 @@ class SignalCacheServiceClass {
    * Get highest confidence signal (optionally filtered by asset)
    */
   getHighestConfidence(asset?: string): TradeSignal | null {
-    let filtered = asset ? this.signals.filter(s => s.asset === asset) : this.signals
+    const filtered = asset ? this.signals.filter(s => s.asset === asset) : this.signals
     if (filtered.length === 0) return null
     return filtered.reduce((best, s) => (s.confidence || 0) > (best.confidence || 0) ? s : best)
   }

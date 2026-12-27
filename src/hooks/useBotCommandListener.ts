@@ -33,7 +33,7 @@ export function useBotCommandListener() {
   const orderClientRef = useRef<HyperliquidOrderClient | null>(null)
   const chaseServiceRef = useRef<ChaseService | null>(null)
   const gridServiceRef = useRef<GridStrategyService | null>(null)
-  const supabaseRef = useRef<any>(null)
+  const supabaseRef = useRef<import('@supabase/supabase-js').SupabaseClient | null>(null)
 
   // Initialize order client for direct orders
   useEffect(() => {
@@ -53,7 +53,7 @@ export function useBotCommandListener() {
       
       // Initialize grid service (needs chase tracker functions)
       const chaseTracker = {
-        startChase: async (orderId: string, orderData: any, settings: ChaseSettings) => {
+        startChase: async (orderId: string, orderData: import('@/types/positions').Order, settings: ChaseSettings) => {
           return chaseServiceRef.current?.startChase(orderId, orderData, settings)
         },
         stopChase: async (chaseId: string) => {

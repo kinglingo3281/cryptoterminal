@@ -10,7 +10,7 @@ import { useTrackerStore } from '@/store/useTrackerStore'
 class KeepAliveService {
   private intervalId: ReturnType<typeof setInterval> | null = null
   private cleanupIntervalId: ReturnType<typeof setInterval> | null = null
-  private webLock: any = null
+  private webLock: unknown = null
   private isActive = false
   private logToConsole = false
 
@@ -59,8 +59,8 @@ class KeepAliveService {
     useTrackerStore.getState().clearStaleData()
     
     // Force garbage collection hint (browser may ignore)
-    if (typeof window !== 'undefined' && (window as any).gc) {
-      (window as any).gc()
+    if (typeof window !== 'undefined' && (window).gc) {
+      (window).gc()
     }
   }
 

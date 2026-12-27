@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Get Orders
  * GET /api/bot/orders - Returns user's open orders
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
     
     if (openOrders && Array.isArray(openOrders)) {
       for (const order of openOrders) {
-        const isReduceOnly = order.reduceOnly || (order as any).isPositionTpsl
+        const isReduceOnly = order.reduceOnly || ('isPositionTpsl' in order && Boolean(order.isPositionTpsl))
         
         orders.push({
           oid: order.oid,
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
           side: order.side === 'B' ? 'BUY' : 'SELL',
           size: parseFloat(order.sz),
           price: parseFloat(order.limitPx),
-          is_tpsl: (order as any).isPositionTpsl || false,
+          is_tpsl: ('isPositionTpsl' in order && Boolean(order.isPositionTpsl)) || false,
           reduce_only: isReduceOnly || false,
           cloid: order.cloid || null,
           timestamp: order.timestamp
@@ -62,16 +63,16 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
       data: { orders }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] GET /orders error:', error)
     
     let statusCode = 500
-    if (error.message.includes('Authorization') || error.message.includes('token')) {
+    if (errorMessage(error).includes('Authorization') || errorMessage(error).includes('token')) {
       statusCode = 401
     }
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
+      { success: false, error: errorMessage(error) || 'Internal server error' },
       { status: statusCode }
     )
   }

@@ -1,4 +1,5 @@
 'use client'
+import { errorMessage, errorCode } from '@/utils/errorMessage'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { X, Wallet, Shield, Key, Check, Loader2, AlertCircle, ChevronRight } from 'lucide-react'
@@ -134,8 +135,8 @@ export function TradingSetupWizard() {
         setStepStatus(prev => ({ ...prev, wallet: 'done', builder_fee: 'active' }))
         setCurrentStep('builder_fee')
       }
-    } catch (err: any) {
-      setError(err.message || 'Connection failed')
+    } catch (err) {
+      setError(errorMessage(err) || 'Connection failed')
       setStepStatus(prev => ({ ...prev, wallet: 'error' }))
     } finally {
       setIsProcessing(false)
@@ -175,11 +176,11 @@ export function TradingSetupWizard() {
         setError(result.error || 'Builder fee approval failed')
         setStepStatus(prev => ({ ...prev, builder_fee: 'error' }))
       }
-    } catch (err: any) {
-      if (err.message?.includes('User rejected') || err.code === 4001) {
+    } catch (err) {
+      if (errorMessage(err)?.includes('User rejected') || errorCode(err) === 4001) {
         setError('Transaction rejected. Please approve to continue.')
       } else {
-        setError(err.message || 'Approval failed')
+        setError(errorMessage(err) || 'Approval failed')
       }
       setStepStatus(prev => ({ ...prev, builder_fee: 'error' }))
     } finally {
@@ -218,7 +219,7 @@ export function TradingSetupWizard() {
             apiKey: agentResult.apiSecret,
             apiSecret: agentResult.apiKey,
           })
-        } catch (saveErr: any) {
+        } catch (saveErr) {
           console.error('[SetupWizard] Failed to save API key:', saveErr)
           setError('Agent created but failed to save. Please add manually in Profile > API Keys.')
           setStepStatus(prev => ({ ...prev, create_agent: 'error' }))
@@ -232,11 +233,11 @@ export function TradingSetupWizard() {
         setError(agentResult.error || 'Failed to create agent')
         setStepStatus(prev => ({ ...prev, create_agent: 'error' }))
       }
-    } catch (err: any) {
-      if (err.message?.includes('User rejected') || err.code === 4001) {
+    } catch (err) {
+      if (errorMessage(err)?.includes('User rejected') || errorCode(err) === 4001) {
         setError('Transaction rejected. Please approve to continue.')
       } else {
-        setError(err.message || 'Agent creation failed')
+        setError(errorMessage(err) || 'Agent creation failed')
       }
       setStepStatus(prev => ({ ...prev, create_agent: 'error' }))
     } finally {

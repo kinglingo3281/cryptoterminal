@@ -1,9 +1,10 @@
 'use client';
 
 import { TradeSignal } from '@/hooks/useTradeDataManager';
+import { compareValues } from '@/utils/compareValues'
 import { useSSEData } from '@/providers/SSEProvider';
-import { TrendingUp, TrendingDown, Clock, Target, Shield, Activity, Copy, ExternalLink, ChevronDown } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { TrendingUp, TrendingDown, Activity, Copy, ExternalLink, ChevronDown } from 'lucide-react';
+import { useState, useMemo } from 'react';
 
 interface AISignalsProps {
     onSignalClick?: (signal: TradeSignal) => void;
@@ -12,7 +13,7 @@ interface AISignalsProps {
 
 export function AISignals({ onSignalClick, embedded = false }: AISignalsProps) {
     const { allTrades, isConnected, connectionState } = useSSEData();
-    const [currentPage, setCurrentPage] = useState(1);
+    const [requestedPage, setCurrentPage] = useState(1);
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const tradesPerPage = 100;
     
@@ -40,9 +41,9 @@ export function AISignals({ onSignalClick, embedded = false }: AISignalsProps) {
     };
 
     const calculateRR = (signal: TradeSignal): string => {
-        const entry = parseFloat(signal.entry_price as any);
-        const tp = parseFloat(signal.target_price as any);
-        const sl = parseFloat(signal.stop_price as any);
+        const entry = parseFloat(String(signal.entry_price));
+        const tp = parseFloat(String(signal.target_price));
+        const sl = parseFloat(String(signal.stop_price));
         
         if (!entry || !tp || !sl || isNaN(entry) || isNaN(tp) || isNaN(sl)) return '-';
         
@@ -112,39 +113,33 @@ export function AISignals({ onSignalClick, embedded = false }: AISignalsProps) {
     // Apply sorting
     const sortedSignals = useMemo(() => {
         return [...filteredTrades].sort((a, b) => {
-            let valueA: any = a[sortColumn as keyof TradeSignal];
-            let valueB: any = b[sortColumn as keyof TradeSignal];
+            let valueA: unknown = a[sortColumn as keyof TradeSignal];
+            let valueB: unknown = b[sortColumn as keyof TradeSignal];
             
             if (sortColumn === 'file_timestamp' || sortColumn === 'created_at') {
-                valueA = new Date(valueA || 0).getTime();
-                valueB = new Date(valueB || 0).getTime();
+                valueA = new Date(String(valueA ?? "")).getTime();
+                valueB = new Date(String(valueB ?? "")).getTime();
             }
             else if (sortColumn === 'confidence' || sortColumn === 'entry_price' || sortColumn === 'target_price' || sortColumn === 'stop_price') {
-                valueA = parseFloat(valueA as any) || 0;
-                valueB = parseFloat(valueB as any) || 0;
+                valueA = parseFloat(String(valueA)) || 0;
+                valueB = parseFloat(String(valueB)) || 0;
             }
             else if (sortColumn === 'risk_reward') {
                 valueA = parseFloat(calculateRR(a));
                 valueB = parseFloat(calculateRR(b));
             }
             
-            const comparison = valueA > valueB ? 1 : valueA < valueB ? -1 : 0;
+            const comparison = compareValues(valueA, valueB);
             return sortOrder === 'asc' ? comparison : -comparison;
         });
     }, [filteredTrades, sortColumn, sortOrder]);
     
     // Calculate pagination
     const totalPages = Math.ceil(sortedSignals.length / tradesPerPage);
+    const currentPage = Math.min(requestedPage, Math.max(1, totalPages));
     const startIndex = (currentPage - 1) * tradesPerPage;
     const endIndex = startIndex + tradesPerPage;
     const currentPageTrades = sortedSignals.slice(startIndex, endIndex);
-    
-    // Keep user on valid page when trades update
-    useEffect(() => {
-        if (currentPage > totalPages && totalPages > 0) {
-            setCurrentPage(totalPages);
-        }
-    }, [totalPages, currentPage]);
     
     const handleCopySignal = (signal: TradeSignal, e: React.MouseEvent) => {
         e.stopPropagation();
@@ -188,7 +183,7 @@ export function AISignals({ onSignalClick, embedded = false }: AISignalsProps) {
                         <div className="flex items-center gap-1.5">
                             <span className="text-xs text-zinc-500">Page {currentPage}/{totalPages}</span>
                             <button
-                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
                                 disabled={currentPage === 1}
                                 className="px-2 py-0.5 text-xs hover:bg-zinc-800 rounded disabled:opacity-30 transition-colors"
                             >

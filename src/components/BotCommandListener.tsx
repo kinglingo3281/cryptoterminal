@@ -19,7 +19,7 @@ const log = (...args: unknown[]) => {
 }
 
 export function BotCommandListener() {
-  const { isListening, isReady } = useBotCommandListener()
+  const { isListening } = useBotCommandListener()
 
   // Start keep-alive when bot listener is active
   useEffect(() => {

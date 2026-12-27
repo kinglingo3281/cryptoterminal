@@ -1,3 +1,5 @@
+
+import { firstStatus } from '@/utils/orderStatus'
 /**
  * StableCoin Market Maker Bot Service
  * Provides liquidity for stablecoin pairs with minimal fees
@@ -44,6 +46,7 @@ interface SpotBalanceData {
 }
 
 interface SymbolState {
+    _lastWsLog?: number
     orderbook: { bids: [number, number][]; asks: [number, number][] }
     lastRebalance: number
     lastOrderbook: number
@@ -81,7 +84,7 @@ class MMBotServiceClass {
     // WebSocket properties
     private wsTransport: hl.WebSocketTransport | null = null
     private subscriptionClient: hl.SubscriptionClient | null = null
-    private subscriptions = new Map<string, any>()
+    private subscriptions = new Map<string, import('@/types/exchange').Feed>()
     
     // Timing intervals
     private loopDelay = 5000          // 5s main loop
@@ -171,7 +174,7 @@ class MMBotServiceClass {
             }
             
             this.log(`Initialized for ${userAddress.slice(0, 8)}... (${this.spotMeta?.universe?.length || 0} spot pairs, ${this.tokenCache.size} tokens)`)
-        } catch (e) {
+        } catch {
             this.log('Failed to load spot metadata', 'error')
         }
     }
@@ -334,7 +337,7 @@ class MMBotServiceClass {
                 {
                     coin: symbol
                 },
-                (data: any) => {
+                (data: import('@/types/exchange').Book) => {
                     this.handleOrderbookUpdate(symbol, data)
                 }
             )
@@ -349,7 +352,7 @@ class MMBotServiceClass {
     /**
      * Handle orderbook update from WebSocket
      */
-    private handleOrderbookUpdate(symbol: string, data: any) {
+    private handleOrderbookUpdate(symbol: string, data: import('@/types/exchange').Book) {
         const state = this.state.get(symbol)
         if (!state) {
             this.log(`[WS] ${symbol}: no state found for orderbook update`, 'error')
@@ -358,12 +361,12 @@ class MMBotServiceClass {
         
         const levels = data?.levels || [[], []]
         
-        const bids: [number, number][] = (levels[0] || []).map((level: any) => [
+        const bids: [number, number][] = (levels[0] || []).map((level): [number,number] => [
             parseFloat(level.px),
             parseFloat(level.sz)
         ]).filter(([p, s]: [number, number]) => Number.isFinite(p) && Number.isFinite(s) && p > 0 && s > 0)
         
-        const asks: [number, number][] = (levels[1] || []).map((level: any) => [
+        const asks: [number, number][] = (levels[1] || []).map((level): [number,number] => [
             parseFloat(level.px),
             parseFloat(level.sz)
         ]).filter(([p, s]: [number, number]) => Number.isFinite(p) && Number.isFinite(s) && p > 0 && s > 0)
@@ -373,10 +376,10 @@ class MMBotServiceClass {
         
         // Only log every 30 seconds to avoid spam
         const now = Date.now()
-        const lastLog = (state as any)._lastWsLog || 0
+        const lastLog = state._lastWsLog || 0
         if (now - lastLog >= 30000) {
             this.log(`[WS] ${symbol}: orderbook updated (bids=${bids.length}, asks=${asks.length})`)
-            ;(state as any)._lastWsLog = now
+            ;state._lastWsLog = now
         }
     }
 
@@ -388,10 +391,10 @@ class MMBotServiceClass {
         
         try {
             // Unsubscribe all
-            for (const [symbol, subscription] of this.subscriptions) {
+            for (const [, subscription] of this.subscriptions) {
                 try {
                     await subscription.unsubscribe()
-                } catch (e) {
+                } catch {
                     // Ignore
                 }
             }
@@ -487,7 +490,7 @@ class MMBotServiceClass {
         try {
             // Get open orders
             const openOrders = await this.infoClient.openOrders({ user: this.userAddress })
-            const symbolOrders = openOrders.filter((o: any) => o.coin === symbol)
+            const symbolOrders = openOrders.filter((o) => o.coin === symbol)
             
             if (symbolOrders.length === 0) return false
             
@@ -496,8 +499,8 @@ class MMBotServiceClass {
             let availableBase = 0
             let availableQuote = 0
             
-            if ((spotState as any)?.balances) {
-                for (const bal of (spotState as any).balances) {
+            if (spotState?.balances) {
+                for (const bal of spotState.balances) {
                     const coin = bal.coin
                     const total = parseFloat(bal.total || '0')
                     const hold = parseFloat(bal.hold || '0')
@@ -627,11 +630,11 @@ class MMBotServiceClass {
                     try {
                         const l2 = await this.infoClient.l2Book({ coin: pair.symbol })
                         if (l2?.levels) {
-                            const bids: [number, number][] = (l2.levels[0] || []).map((level: any) => [
+                            const bids: [number, number][] = (l2.levels[0] || []).map((level): [number,number] => [
                                 parseFloat(level.px),
                                 parseFloat(level.sz)
                             ])
-                            const asks: [number, number][] = (l2.levels[1] || []).map((level: any) => [
+                            const asks: [number, number][] = (l2.levels[1] || []).map((level): [number,number] => [
                                 parseFloat(level.px),
                                 parseFloat(level.sz)
                             ])
@@ -655,9 +658,9 @@ class MMBotServiceClass {
                 // 3. Check open orders
                 this.log(`${pair.symbol}: checking open orders...`)
                 let openOrders = await this.infoClient.openOrders({ user: this.userAddress })
-                let symbolOrders = openOrders.filter((o: any) => o.coin === pair.symbol)
-                let hasBid = symbolOrders.some((o: any) => o.side === 'B')
-                let hasAsk = symbolOrders.some((o: any) => o.side === 'A')
+                let symbolOrders = openOrders.filter((o) => o.coin === pair.symbol)
+                let hasBid = symbolOrders.some((o) => o.side === 'B')
+                let hasAsk = symbolOrders.some((o) => o.side === 'A')
                 this.log(`${pair.symbol}: open orders - ${symbolOrders.length} total (hasBid=${hasBid}, hasAsk=${hasAsk})`)
                 
                 // 4. Periodic rebalance check (only every 10s)
@@ -667,9 +670,9 @@ class MMBotServiceClass {
                         if (cancelled) {
                             // Re-fetch orders after cancel
                             openOrders = await this.infoClient.openOrders({ user: this.userAddress })
-                            symbolOrders = openOrders.filter((o: any) => o.coin === pair.symbol)
-                            hasBid = symbolOrders.some((o: any) => o.side === 'B')
-                            hasAsk = symbolOrders.some((o: any) => o.side === 'A')
+                            symbolOrders = openOrders.filter((o) => o.coin === pair.symbol)
+                            hasBid = symbolOrders.some((o) => o.side === 'B')
+                            hasAsk = symbolOrders.some((o) => o.side === 'A')
                         }
                     }
                     state.lastRebalance = now
@@ -888,12 +891,12 @@ class MMBotServiceClass {
                 }
             })
             
-            const oid = (result as any)?.response?.data?.statuses?.[0]?.resting?.oid
-            if (oid) {
+            const oid = firstStatus(result).resting
+            if (oid && Number.isSafeInteger(Number(oid))) {
                 this.log(`Placed ${isBuy ? 'BID' : 'ASK'}: ${roundedSize.toFixed(4)} @ ${price.toFixed(5)}`, 'success')
-                return oid
+                return Number(oid)
             } else {
-                const err = (result as any)?.response?.data?.statuses?.[0]?.error
+                const err = firstStatus(result).error
                 if (err) this.log(`Order failed: ${err}`, 'error')
                 return null
             }
@@ -918,7 +921,7 @@ class MMBotServiceClass {
             if (cancels.length > 0) {
                 try {
                     await this.exchClient.cancel({ cancels })
-                } catch (e) {
+                } catch {
                     // Ignore
                 }
             }
@@ -949,7 +952,7 @@ class MMBotServiceClass {
                         this.pairSettings = { ...this.pairSettings, ...data.pairSettings }
                     }
                 }
-            } catch (e) {
+            } catch {
                 // Ignore
             }
         }

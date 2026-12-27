@@ -1,9 +1,10 @@
 'use client'
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { SymbolData, EVFlowData, FlowScore } from '@/store/useTrackerStore'
-import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { useQuickTrade } from '@/hooks/useQuickTrade'
 import { usePositionsStore } from '@/store/usePositionsStore'
 import { toast } from 'sonner'
@@ -14,12 +15,12 @@ interface EVFlowPanelProps {
 }
 
 export function EVFlowPanel({ data, symbol }: EVFlowPanelProps) {
-  const [tradeSize, setTradeSize] = useState('1000')
-  const [sizeDropdownOpen, setSizeDropdownOpen] = useState(false)
+  const [tradeSize] = useState('1000')
+
   const [isTrading, setIsTrading] = useState(false)
   const { executeQuickTrade } = useQuickTrade()
   const positions = usePositionsStore(state => state.positions)
-  const accountSummary = usePositionsStore(state => state.accountSummary)
+
   
   // Extract data early so it can be used in handlers
   const evflow: Partial<EVFlowData> = data.evflow || {}
@@ -48,7 +49,7 @@ export function EVFlowPanel({ data, symbol }: EVFlowPanelProps) {
       
       // Use the position size for closing
       const closeSize = `$${Math.abs(currentPosition.size * currentPosition.entryPrice).toFixed(0)}`
-      const result = await executeQuickTrade(signal as any, closeSize, false, {
+      const result = await executeQuickTrade(signal, closeSize, false, {
         isClose: true,
         enableChase: false,
         autoSlTp: false
@@ -60,9 +61,9 @@ export function EVFlowPanel({ data, symbol }: EVFlowPanelProps) {
         console.error('[EVFlow] Close failed:', result.error)
         toast.error(`Close failed: ${result.error}`)
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[EVFlow] Close error:', error)
-      toast.error(error.message)
+      toast.error(errorMessage(error))
     } finally {
       setIsTrading(false)
     }
@@ -83,7 +84,7 @@ export function EVFlowPanel({ data, symbol }: EVFlowPanelProps) {
         source: 'evflow'
       }
       
-      const result = await executeQuickTrade(signal as any, tradeSize, true, {
+      const result = await executeQuickTrade(signal, tradeSize, true, {
         enableChase: true,
         autoSlTp: true
       })
@@ -94,9 +95,9 @@ export function EVFlowPanel({ data, symbol }: EVFlowPanelProps) {
         console.error('[EVFlow] Trade failed:', result.error)
         toast.error(`Trade failed: ${result.error}`)
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[EVFlow] Trade error:', error)
-      toast.error(error.message)
+      toast.error(errorMessage(error))
     } finally {
       setIsTrading(false)
     }
@@ -105,7 +106,7 @@ export function EVFlowPanel({ data, symbol }: EVFlowPanelProps) {
   // Check what data sections are available
   const hasEvflowData = evflow.available || evflow.score !== undefined || evflow.signal !== undefined || Object.keys(evflow).length > 0
   const hasFlowScore = !!flowScore?.available
-  const hasCvd = !!cvd?.multi_exchange
+
 
   // Use EVFlow data or fall back to FlowScore
   const score = hasEvflowData ? (evflow.score || 0) : (flowScore?.score || 0)
@@ -156,15 +157,6 @@ export function EVFlowPanel({ data, symbol }: EVFlowPanelProps) {
     if (Math.abs(val) >= 1000000) return `${sign}${(val / 1000000).toFixed(1)}M`
     if (Math.abs(val) >= 1000) return `${sign}${(val / 1000).toFixed(1)}K`
     return `${sign}${val.toFixed(0)}`
-  }
-
-  const formatCompact = (val: number) => {
-    if (!val) return '0'
-    const abs = Math.abs(val)
-    const sign = val < 0 ? '-' : ''
-    if (abs >= 1000000) return `${sign}${(abs / 1000000).toFixed(1)}M`
-    if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(1)}K`
-    return val.toFixed(0)
   }
 
   return (

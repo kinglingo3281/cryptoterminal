@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Token Management
  * POST /api/bot/token - Create a new bot token (requires Privy auth)
@@ -47,11 +48,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<BotApiRes
       }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] POST /token error:', error)
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to create token' },
+      { success: false, error: errorMessage(error) || 'Failed to create token' },
       { status: 500 }
     )
   }
@@ -91,11 +92,11 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
       data: { tokens: safeTokens }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] GET /token error:', error)
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to list tokens' },
+      { success: false, error: errorMessage(error) || 'Failed to list tokens' },
       { status: 500 }
     )
   }
@@ -134,11 +135,11 @@ export async function DELETE(request: NextRequest): Promise<NextResponse<BotApiR
       data: { message: 'Token revoked successfully' }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] DELETE /token error:', error)
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to revoke token' },
+      { success: false, error: errorMessage(error) || 'Failed to revoke token' },
       { status: 500 }
     )
   }

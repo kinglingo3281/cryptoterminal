@@ -1,3 +1,5 @@
+import type { RawOrder } from "@/types/exchange"
+import { errorMessage } from '@/utils/errorMessage'
 import { useChaseStore } from '@/store/useChaseStore'
 import { usePositionsStore } from '@/store/usePositionsStore'
 import { HyperliquidOrderClient } from './HyperliquidOrderClient'
@@ -83,8 +85,8 @@ export class ChaseService {
       
       // Get tick size from Hyperliquid metadata (same as GridStrategyService)
       try {
-        await (this.orderClient as any).getAssetIndex(normalizedData.asset)
-        const szDecimals = (this.orderClient as any).assetSzDecimals
+        await this.orderClient.getAssetIndex(normalizedData.asset)
+        const szDecimals = this.orderClient.assetSzDecimals
         if (szDecimals !== undefined && szDecimals !== null) {
           const priceDecimals = 6 - szDecimals
           chaseState.tickSize = Math.pow(10, -priceDecimals)
@@ -93,7 +95,7 @@ export class ChaseService {
           chaseState.tickSize = 1 // Safe default
           console.log(`[Chase ${chaseId}] Using default tick size: $1`)
         }
-      } catch (e) {
+      } catch {
         chaseState.tickSize = 1 // Safe default
         console.log(`[Chase ${chaseId}] Using default tick size: $1`)
       }
@@ -120,16 +122,16 @@ export class ChaseService {
       
       return { success: true, chaseId }
       
-    } catch (error: any) {
+    } catch (error) {
       console.error('[ChaseService] Error starting chase:', error)
-      return { success: false, error: error.message }
+      return { success: false, error: errorMessage(error) }
     }
   }
   
   /**
    * Cancel TP/SL orders for a position
    */
-  private async cancelTpSlOrders(asset: string, side: 'B' | 'A'): Promise<any[]> {
+  private async cancelTpSlOrders(asset: string, side: 'B' | 'A') {
     try {
       const orders = usePositionsStore.getState().orders
       const tpslOrders = orders.filter(o => {
@@ -347,7 +349,7 @@ export class ChaseService {
     
     try {
       // Check if client is initialized
-      if (!(this.orderClient as any).isInitialized) {
+      if (!this.orderClient.ready) {
         console.error('[ChaseService] Cannot modify order - client not initialized')
         useChaseStore.getState().updateChase(chase.chaseId, { isModifying: false })
         return
@@ -391,7 +393,7 @@ export class ChaseService {
         try {
           const freshOrders = await this.orderClient.getAllUserOrders(dexName)
           if (freshOrders && Array.isArray(freshOrders)) {
-            const mappedOrders = freshOrders.map((o: any) => ({
+            const mappedOrders = freshOrders.map((o: RawOrder) => ({
               oid: o.oid,
               coin: o.coin?.includes(':') ? o.coin : `${dexName}:${o.coin}`,
               side: o.side === 'B' ? 'BUY' : o.side === 'A' ? 'SELL' : o.side,
@@ -418,17 +420,17 @@ export class ChaseService {
         console.log(`[Chase ${chase.chaseId}] ❌ Order not found, performing FINAL API verification...`)
         try {
           const isHip3 = chase.asset.includes(':')
-          let freshOrders: any[]
+          let freshOrders: RawOrder[]
           if (isHip3) {
             const dexName = chase.asset.split(':')[0]
             freshOrders = await this.orderClient.getAllUserOrders(dexName)
           } else {
-            freshOrders = await (this.orderClient as any).getUserOpenOrders?.() 
-              || await (this.orderClient as any).infoClient?.openOrders({ user: (this.orderClient as any).wallet?.address })
+            freshOrders = await this.orderClient.getUserOpenOrders?.()
+
               || []
           }
           if (freshOrders && Array.isArray(freshOrders)) {
-            const matchedFresh = freshOrders.find((o: any) => {
+            const matchedFresh = freshOrders.find((o) => {
               const oid = String(o.oid)
               return oid === chase.currentOid || chase.oidHistory.includes(oid)
             })
@@ -634,7 +636,7 @@ export class ChaseService {
       // HIP-3 fallback: if position not in store, query specific DEX directly
       if (!position && asset.includes(':')) {
         try {
-          const walletAddr = (this.orderClient as any).wallet?.address
+          const walletAddr = this.orderClient.publicAddress
           if (walletAddr) {
             const posEntry = await this.orderClient.getPositionEntry(asset, walletAddr)
             if (posEntry && Math.abs(posEntry.size) > 0) {
@@ -709,7 +711,7 @@ export class ChaseService {
         console.log(`[Chase ${chase.chaseId}] ATR-based TP/SL: atr=${atr.toFixed(4)}, tp=$${tpPrice.toFixed(2)} (${tpMultiple}x), sl=$${slPrice.toFixed(2)} (${slMultiple}x)`)
       }
       
-      const walletAddress = (this.orderClient as any).wallet?.address || ''
+      const walletAddress = this.orderClient.publicAddress || ''
       
       // Place TP/SL via setTPSL (respect limit vs market from UI, default to market)
       const tpIsMarket = settings.tpIsLimit === true ? false : true

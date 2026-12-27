@@ -145,7 +145,7 @@ class TrackerService {
           const data = JSON.parse(event.data)
           console.log(`[TrackerService] Connection confirmed, client_id: ${data.client_id}`)
           this.lastHeartbeat = new Date()
-        } catch (e) {
+        } catch {
           console.warn('[TrackerService] Failed to parse connected event')
         }
       })
@@ -225,7 +225,7 @@ class TrackerService {
         return
       }
 
-      let parsed: any
+      let parsed: Record<string, SymbolData> | {type:string;seq:number;data?:Record<string,SymbolData>;removed?:string[]}
 
       if (data.startsWith('GZIP:')) {
         const base64 = data.substring(5)
@@ -237,10 +237,10 @@ class TrackerService {
       }
 
       // Check for delta format or legacy format
-      if (parsed.type && parsed.seq !== undefined) {
-        this.handleDeltaMessage(parsed)
+      if (typeof parsed.type === 'string' && typeof parsed.seq === 'number') {
+        this.handleDeltaMessage(parsed as Parameters<TrackerService['handleDeltaMessage']>[0])
       } else {
-        this.handleLegacyMessage(parsed)
+        this.handleLegacyMessage(parsed as Record<string, SymbolData>)
       }
 
     } catch (error) {
@@ -289,10 +289,10 @@ class TrackerService {
       return
     }
     // SSE data is primary, but preserve Redis-sourced fields if SSE doesn't provide them
-    const merged = { ...existing, ...sseData } as any
+    const merged = { ...existing, ...sseData }
     for (const field of TrackerService.REDIS_FIELDS) {
-      if (!(sseData as any)[field] && (existing as any)[field]) {
-        merged[field] = (existing as any)[field]
+      if (!(sseData)[field] && (existing)[field]) {
+        Object.assign(merged, { [field]: existing[field] })
       }
     }
     this.symbols.set(key, merged as SymbolData)
@@ -329,9 +329,9 @@ class TrackerService {
       // Preserve Redis-sourced fields from existing data before clearing
       const redisCache = new Map<string, Partial<SymbolData>>()
       this.symbols.forEach((existing, key) => {
-        const cached: any = {}
+        const cached: Partial<SymbolData> = {}
         for (const field of TrackerService.REDIS_FIELDS) {
-          if ((existing as any)[field]) cached[field] = (existing as any)[field]
+          if ((existing)[field]) Object.assign(cached, { [field]: existing[field] })
         }
         if (Object.keys(cached).length > 0) redisCache.set(key, cached)
       })
@@ -345,8 +345,8 @@ class TrackerService {
           if (cached) {
             const merged = { ...cached, ...symbolData } as SymbolData
             for (const field of TrackerService.REDIS_FIELDS) {
-              if (!(symbolData as any)[field] && (cached as any)[field]) {
-                (merged as any)[field] = (cached as any)[field]
+              if (!symbolData[field] && (cached)[field]) {
+                Object.assign(merged, { [field]: cached[field] })
               }
             }
             this.symbols.set(key, merged)
@@ -408,7 +408,7 @@ class TrackerService {
       const data = await response.json()
       if (!data.result) return
 
-      const allSymbols: Record<string, any> = JSON.parse(data.result)
+      const allSymbols: Record<string, SymbolData> = JSON.parse(data.result)
       let merged = 0
 
       Object.entries(allSymbols).forEach(([symbol, redisData]) => {
@@ -417,14 +417,14 @@ class TrackerService {
 
         if (existing) {
           // SSE data takes priority for real-time fields, but Redis ALWAYS wins for computed fields
-          const merged_data = { ...existing } as any
+          const merged_data = { ...existing }
           // Always use Redis for computed fields (these are authoritative from Redis)
           for (const field of TrackerService.REDIS_FIELDS) {
-            if ((redisData as any)[field]) merged_data[field] = (redisData as any)[field]
+            if ((redisData)[field]) Object.assign(merged_data, { [field]: redisData[field] })
           }
           // Fill in any other missing fields from Redis
-          for (const [k, v] of Object.entries(redisData as any)) {
-            if (merged_data[k] === undefined || merged_data[k] === null) merged_data[k] = v
+          for (const [k, v] of Object.entries(redisData)) {
+            if (Reflect.get(merged_data, k) == null) Object.assign(merged_data, { [k]: v })
           }
           this.symbols.set(key, merged_data as SymbolData)
         } else {
@@ -437,7 +437,7 @@ class TrackerService {
 
       if (!this.lastUpdate) this.lastUpdate = new Date()
       this.notifyDataUpdate()
-    } catch (error) {
+    } catch {
       // Silent fail — Redis is supplementary
     }
   }

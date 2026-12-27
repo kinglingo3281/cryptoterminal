@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Execute Trade
  * POST /api/bot/execute - Publish execute command to browser
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<BotApiRes
     }
     
     // Build payload - supports both exact ID and criteria-based lookup
-    const payload: any = {
+    const payload: import('@/types/bot-commands').ExecuteCommandPayload = {
       position_size: body.position_size || '2.5%',
       scale_up: body.scale_up !== false
     }
@@ -88,16 +89,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<BotApiRes
       }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] POST /execute error:', error)
     
     let statusCode = 500
-    if (error.message.includes('Authorization') || error.message.includes('token')) {
+    if (errorMessage(error).includes('Authorization') || errorMessage(error).includes('token')) {
       statusCode = 401
     }
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
+      { success: false, error: errorMessage(error) || 'Internal server error' },
       { status: statusCode }
     )
   }

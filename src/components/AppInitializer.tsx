@@ -23,7 +23,7 @@ function getStoredWalletAddress(): string | null {
     try {
       const wallet = new ethers.Wallet(privateKey);
       return wallet.address;
-    } catch (e) {
+    } catch {
       console.warn('[AppInitializer] Failed to derive wallet from private key');
     }
   }

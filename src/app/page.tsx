@@ -1,6 +1,7 @@
 
 "use client";
 
+import Image from 'next/image'
 import { useState, useEffect, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { useSpotPricesStore } from "@/store/useSpotPricesStore";
@@ -290,15 +291,15 @@ export default function TradingInterface() {
           </div>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-1.5">
-              <img src="https://cdn.jsdelivr.net/gh/atomiclabs/cryptocurrency-icons@1a63530be6e374711a8554f31b17e4cb92c25fa5/128/color/btc.png" alt="BTC" className="w-4 h-4" />
+              <Image unoptimized width={32} height={32} src="https://cdn.jsdelivr.net/gh/atomiclabs/cryptocurrency-icons@1a63530be6e374711a8554f31b17e4cb92c25fa5/128/color/btc.png" alt="BTC" className="w-4 h-4" />
               <span className="text-orange-500 font-medium">₿ {spotPrices['BTC'] ? `$${spotPrices['BTC'].toLocaleString(undefined, { maximumFractionDigits: 2 })}` : (selectedAsset?.price || '...')}</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <img src="https://cdn.jsdelivr.net/gh/atomiclabs/cryptocurrency-icons@1a63530be6e374711a8554f31b17e4cb92c25fa5/128/color/eth.png" alt="ETH" className="w-4 h-4" />
+              <Image unoptimized width={32} height={32} src="https://cdn.jsdelivr.net/gh/atomiclabs/cryptocurrency-icons@1a63530be6e374711a8554f31b17e4cb92c25fa5/128/color/eth.png" alt="ETH" className="w-4 h-4" />
               <span className="text-blue-400 font-medium">ETH {spotPrices['ETH'] ? `$${spotPrices['ETH'].toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '...'}</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <img src="/HYPE.svg" alt="HYPE" className="w-4 h-4" />
+              <Image unoptimized width={32} height={32} src="/HYPE.svg" alt="HYPE" className="w-4 h-4" />
               <span className="text-primary font-medium">HYPE {spotPrices['HYPE'] ? `$${spotPrices['HYPE'].toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '...'}</span>
             </div>
           </div>

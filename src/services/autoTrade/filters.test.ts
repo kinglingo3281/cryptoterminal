@@ -1,7 +1,8 @@
 import {describe,it,expect} from 'vitest'
 import {applyFiltersWithStats,applyIntraBatchFiltering} from './filters'
 import type {TradeSignal} from './types'
-const store={blacklistedAssets:[],liquidityEnabled:true,enhancedEnabled:true,orderLayering:false,maxLongs:5,maxShorts:5}
+import {useAutomationStore} from '../../store/useAutomationStore'
+const store={...useAutomationStore.getState(),blacklistedAssets:[],liquidityEnabled:true,enhancedEnabled:true,orderLayering:false,maxLongs:5,maxShorts:5}
 const base:TradeSignal={id:'a',asset:'TEST',direction:'long',entry_price:95,target_price:105,stop_price:90,current_price:100,signal_type:'ta_based',confidence:.7,entry_mode:'passive_limit'}
 const context={positions:[],openOrders:[],pendingOrders:new Map(),log:()=>{}}
 describe('pure auto trade filtering',()=>{

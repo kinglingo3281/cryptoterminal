@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { PerpSignals, SymbolData } from '@/store/useTrackerStore'
-import { Activity, TrendingUp, TrendingDown, Zap, Info } from 'lucide-react'
+import type { SymbolData } from '@/store/useTrackerStore'
+import { Activity, Info } from 'lucide-react'
 
 // Signal explanations for tooltips
 const SIGNAL_TOOLTIPS: Record<string, { title: string; description: string }> = {
@@ -49,7 +49,7 @@ const getSignalColor = (signal?: string) => {
   return 'neutral'
 }
 
-export function PerpSignalsPanel({ data, symbol }: PerpSignalsPanelProps) {
+export function PerpSignalsPanel({ data }: PerpSignalsPanelProps) {
   const [timeframe, setTimeframe] = useState<TimeframeType>(() => {
     if (typeof window !== 'undefined') {
       return (localStorage.getItem('ofmTimeframe') as TimeframeType) || 'cycle'
@@ -65,7 +65,7 @@ export function PerpSignalsPanel({ data, symbol }: PerpSignalsPanelProps) {
   }
   
   const perpSignals = data.perp_signals
-  const ofm = (data as any).ofm // OFM data if available
+  const ofm = data.ofm // OFM data if available
   const cvd = data.cvd
 
   // Get signal displays
@@ -236,7 +236,7 @@ export function PerpSignalsPanel({ data, symbol }: PerpSignalsPanelProps) {
                   (ofm.conviction_score || 0) > 5 ? "text-primary" : 
                   (ofm.conviction_score || 0) < -5 ? "text-destructive" : ""
                 )}>
-                  {ofm.conviction_score >= 0 ? '+' : ''}{(ofm.conviction_score || 0).toFixed(0)}
+                  {(ofm.conviction_score ?? 0) >= 0 ? '+' : ''}{(ofm.conviction_score || 0).toFixed(0)}
                 </div>
               </div>
             </div>
@@ -248,7 +248,7 @@ export function PerpSignalsPanel({ data, symbol }: PerpSignalsPanelProps) {
                   <div className="text-muted-foreground mb-1">Net Flow</div>
                   <div className={cn(
                     "font-bold",
-                    (ofm.net_long_flow - ofm.net_short_flow) >= 0 ? "text-primary" : "text-destructive"
+                    ((ofm.net_long_flow ?? 0) - (ofm.net_short_flow ?? 0)) >= 0 ? "text-primary" : "text-destructive"
                   )}>
                     {formatVolume((ofm.net_long_flow || 0) - (ofm.net_short_flow || 0))}
                   </div>

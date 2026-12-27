@@ -13,7 +13,7 @@ export function useFundingRates() {
   const isFetchingRef = useRef(false)
   
   // Get store actions
-  const { updateAll, setLoading: setStoreLoading, setCountdown: setStoreCountdown } = useFundingStore()
+  const { updateAll, setLoading: setStoreLoading } = useFundingStore()
 
   const fetchFundingRates = useCallback(async () => {
     if (isFetchingRef.current) return

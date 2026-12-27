@@ -17,7 +17,7 @@ describe('passive order candidate validation', () => {
         expect(validatePassiveCandidate({...long, signal_type: 'analysis_only'}, 100).valid).toBe(false);
     });
     it('fails closed on missing or nonfinite prices', () => {
-        for (const price of [undefined, null, NaN, Infinity, 0, '100bad']) {
+        for (const price of [undefined, null, NaN, Infinity, 0, '100bad', [100], { valueOf: () => 100 }]) {
             expect(validatePassiveCandidate(long, price).valid).toBe(false);
         }
         expect(validatePassiveCandidate({...long, target_price: Infinity}, 100).valid).toBe(false);

@@ -49,7 +49,7 @@ export class DualNodeClient {
     if (this.isInitialized) return;
 
     // Create node configurations with priorities (lower number = higher priority)
-    this.nodes = nodes.map((node, index) => ({
+    this.nodes = nodes.map((node) => ({
       config: {
         ...node,
         priority: node.isPrivate ? 1 : 2,

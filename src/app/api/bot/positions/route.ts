@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Get Positions
  * GET /api/bot/positions - Returns user's open positions
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
     
     if (openOrders && Array.isArray(openOrders)) {
       for (const order of openOrders) {
-        if ((order as any).isPositionTpsl) {
+        if (('isPositionTpsl' in order && Boolean(order.isPositionTpsl))) {
           const position = positions.find(p => p.asset === order.coin)
           if (position) {
             const orderPrice = parseFloat(order.limitPx)
@@ -97,16 +98,16 @@ export async function GET(request: NextRequest): Promise<NextResponse<BotApiResp
       data: { positions }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] GET /positions error:', error)
     
     let statusCode = 500
-    if (error.message.includes('Authorization') || error.message.includes('token')) {
+    if (errorMessage(error).includes('Authorization') || errorMessage(error).includes('token')) {
       statusCode = 401
     }
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
+      { success: false, error: errorMessage(error) || 'Internal server error' },
       { status: statusCode }
     )
   }

@@ -1,3 +1,4 @@
+import type { AutomationSettings } from "@/types/exchange"
 import type { TradeSignal,Position,OpenOrder } from './types'
 import { validatePassiveCandidate } from '../../utils/validatePassiveCandidate'
 export type FilterContext = {
@@ -17,7 +18,7 @@ export function normalizeAssetName(asset?: string | null): string {
         return String(asset ?? '').trim().toUpperCase()
     }
 
-export function applyMarketBiasAdjustments(signals: TradeSignal[], store: any): { adjustedSignals: TradeSignal[]; adjustedCount: number } {
+export function applyMarketBiasAdjustments(signals: TradeSignal[], store: AutomationSettings): { adjustedSignals: TradeSignal[]; adjustedCount: number } {
         const longBiasActive = store.longBiasEnabled && store.longBias !== 0
         const shortBiasActive = store.shortBiasEnabled && store.shortBias !== 0
 
@@ -66,7 +67,7 @@ export function applyMarketBiasAdjustments(signals: TradeSignal[], store: any): 
         return { adjustedSignals, adjustedCount }
     }
 
-export function applyIntraBatchFiltering(signals: TradeSignal[], store: any): TradeSignal[] {
+export function applyIntraBatchFiltering(signals: TradeSignal[], store: AutomationSettings): TradeSignal[] {
         // Group signals by asset
         const byAsset: Record<string, TradeSignal[]> = {}
         for (const signal of signals) {
@@ -76,7 +77,7 @@ export function applyIntraBatchFiltering(signals: TradeSignal[], store: any): Tr
         
         const result: TradeSignal[] = []
         
-        for (const [asset, assetSignals] of Object.entries(byAsset)) {
+        for (const [, assetSignals] of Object.entries(byAsset)) {
             if (!store.orderLayering) {
                 // LAYERING OFF: Only 1 order per asset total (best by confidence)
                 const best = assetSignals.reduce((best, current) => 
@@ -128,7 +129,7 @@ export function applyIntraBatchFiltering(signals: TradeSignal[], store: any): Tr
         return result
     }
     
-export function applyFiltersWithStats(signals: TradeSignal[], store: any, context: FilterContext): { passed: TradeSignal[]; failed: TradeSignal[]; filterStats: Map<string, number> } {
+export function applyFiltersWithStats(signals: TradeSignal[], store: AutomationSettings, context: FilterContext): { passed: TradeSignal[]; failed: TradeSignal[]; filterStats: Map<string, number> } {
         const filterStats = new Map<string, number>()
         let remaining = [...signals]
         const modeStr = store.activeMode === 'volume' ? `Volume (Risk ${store.riskLevel})` : 'Advanced'
@@ -349,4 +350,3 @@ export function applyFiltersWithStats(signals: TradeSignal[], store: any, contex
         
         return { passed: remaining, failed, filterStats }
     }
-    

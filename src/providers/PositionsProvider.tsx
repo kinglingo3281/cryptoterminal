@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from 'react';
+import { useHydrated } from '@/hooks/useHydrated';
 import { usePositionsPolling } from '@/hooks/usePositionsPolling';
 import { useUserStore } from '@/store/useUserStore';
 
@@ -10,7 +10,7 @@ interface PositionsProviderProps {
 
 export function PositionsProvider({ children }: PositionsProviderProps) {
   const { user, apiKeys } = useUserStore();
-  const [remoteNodeUrl, setRemoteNodeUrl] = useState<string | null>(null);
+  const hydrated = useHydrated();
   
   // Extract user wallet address
   const userAddress = user?.wallet_address || null;
@@ -18,12 +18,8 @@ export function PositionsProvider({ children }: PositionsProviderProps) {
   // Check if user has any API keys (trading credentials)
   const hasApiKeys = !!(apiKeys && Object.keys(apiKeys).length > 0);
   
-  // Read remote node URL from localStorage after mount
-  useEffect(() => {
-    const useRemote = localStorage.getItem('useRemoteNode') === 'true';
-    const nodeUrl = localStorage.getItem('remoteNodeUrl');
-    setRemoteNodeUrl(useRemote ? nodeUrl : null);
-  }, []);
+  const remoteNodeUrl = hydrated && localStorage.getItem('useRemoteNode') === 'true'
+    ? localStorage.getItem('remoteNodeUrl') : null;
   
   // Start polling only when user has wallet address AND API keys
   usePositionsPolling({

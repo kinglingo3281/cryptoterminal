@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Quick Trade Hook
  * React hook wrapper for QuickTradeService
@@ -67,7 +68,7 @@ export function useQuickTrade() {
   }, [apiKeys?.hyperliquid?.apiKey])
 
   const executeQuickTrade = async (
-    signal: TradeSignal,
+    signal: Pick<TradeSignal, 'asset' | 'direction' | 'entry_price'>,
     positionSize: string = '2.5%',
     scaleUpEnabled: boolean = true,
     options: QuickTradeOptions = {}
@@ -112,11 +113,11 @@ export function useQuickTrade() {
       )
 
       return result
-    } catch (error: any) {
+    } catch (error) {
       logError('[useQuickTrade] Execution error:', error)
       return {
         success: false,
-        error: error.message || 'Unknown error occurred'
+        error: errorMessage(error) || 'Unknown error occurred'
       }
     } finally {
       setIsExecuting(false)

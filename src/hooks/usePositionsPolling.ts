@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 import { useEffect, useRef, useCallback } from 'react';
 import * as hl from '@nktkas/hyperliquid';
 import { usePositionsStore } from '@/store/usePositionsStore';
@@ -40,7 +41,7 @@ export function usePositionsPolling({
   const unsubscribeRef = useRef<(() => void) | null>(null);
   
   const store = usePositionsStore();
-  const dexListRef = useRef<any[] | null>(null);
+  const dexListRef = useRef<import('@/types/exchange').DexList | null>(null);
   const dexListTimestampRef = useRef<number>(0);
   const dexRotationIndexRef = useRef<number>(0);
   
@@ -48,7 +49,7 @@ export function usePositionsPolling({
     if (!dualClientRef.current || !userAddress) return;
     
     try {
-      const client = dualClientRef.current as any;
+      const client = dualClientRef.current;
       
       // Refresh DEX list if stale
       if (!dexListRef.current || (Date.now() - dexListTimestampRef.current) > DEX_LIST_TTL) {
@@ -64,7 +65,7 @@ export function usePositionsPolling({
       }
       
       const allDexs = dexListRef.current || [];
-      const hip3Dexs = allDexs.filter((d: any) => d !== null && d?.name);
+      const hip3Dexs = allDexs.filter((d) => d !== null).filter(d => d.name);
       
       // Build list of DEXs to query this cycle: always main + one rotating HIP-3
       const dexsToQuery: Array<{ name: string; dexParam: string }> = [
@@ -85,7 +86,7 @@ export function usePositionsPolling({
       // Query each DEX for positions and orders
       const positions: Position[] = [];
       const orders: Order[] = [];
-      let mainUserState: any = null;
+      let mainUserState: (import('@/types/exchange').ClearingState & {accountValue?:string; totalRawUsd?: string}) | null = null;
       
       for (const dex of dexsToQuery) {
         try {
@@ -105,7 +106,7 @@ export function usePositionsPolling({
           
           // Parse positions for this DEX
           if (userState?.assetPositions) {
-            userState.assetPositions.forEach((assetPos: any) => {
+            userState.assetPositions.forEach((assetPos) => {
               const pos = assetPos.position;
               if (pos && Math.abs(parseFloat(pos.szi)) > 0) {
                 let liquidationPrice: number | undefined = undefined;
@@ -125,10 +126,10 @@ export function usePositionsPolling({
                 positions.push({
                   coin,
                   size: parseFloat(pos.szi),
-                  entryPrice: parseFloat(pos.entryPx || 0),
-                  unrealizedPnl: parseFloat(pos.unrealizedPnl || 0),
+                  entryPrice: Number(pos.entryPx || 0),
+                  unrealizedPnl: Number(pos.unrealizedPnl || 0),
                   side: parseFloat(pos.szi) > 0 ? 'LONG' : 'SHORT',
-                  leverage: parseFloat(pos.leverage?.value || 1),
+                  leverage: Number(pos.leverage?.value ?? 1),
                   liquidationPrice,
                   tp: null,
                   sl: null,
@@ -141,14 +142,14 @@ export function usePositionsPolling({
           
           // Parse orders for this DEX
           if (openOrders && Array.isArray(openOrders)) {
-            openOrders.forEach((order: any) => {
+            openOrders.forEach((order) => {
               const rawCoin = order.coin || '';
               const coin = dex.dexParam && !rawCoin.includes(':')
                 ? `${dex.dexParam}:${rawCoin}`
                 : rawCoin;
               const isHip3 = coin.includes(':');
               const isSpot = coin.startsWith('@');
-              const isReduceOnly = order.reduceOnly || order.isPositionTpsl;
+              const isReduceOnly = order.reduceOnly || ('isPositionTpsl' in order && Boolean(order.isPositionTpsl));
               
               let displaySide: 'BUY' | 'SELL' | 'LONG' | 'SHORT';
               if (isSpot || isReduceOnly) {
@@ -163,11 +164,11 @@ export function usePositionsPolling({
                 side: displaySide,
                 size: parseFloat(order.sz),
                 limitPx: parseFloat(order.limitPx),
-                isPositionTpsl: order.isPositionTpsl || false,
+                isPositionTpsl: ('isPositionTpsl' in order && Boolean(order.isPositionTpsl)) || false,
                 reduceOnly: order.reduceOnly || false,
                 cloid: order.cloid || null,
                 timestamp: order.timestamp || Date.now(),
-                orderType: order.orderType || 'Limit',
+                orderType: ('orderType' in order ? String(order.orderType) : '') || 'Limit',
                 dex: dex.name,
                 isHip3
               });
@@ -183,11 +184,11 @@ export function usePositionsPolling({
       // Match TP/SL orders to positions
       // console.log('[POSITIONS-POLLING] Processing', orders.length, 'total orders')
       const tpslMap = new Map<string, { tp: number | null; sl: number | null }>();
-      const tpslOrders = orders.filter(o => o.isPositionTpsl)
+
       // console.log('[POSITIONS-POLLING] Found', tpslOrders.length, 'orders with isPositionTpsl=true')
       
       orders.forEach(order => {
-        if (order.isPositionTpsl) {
+        if (('isPositionTpsl' in order && Boolean(order.isPositionTpsl))) {
           const position = positions.find(p => p.coin === order.coin);
           if (position) {
             if (!tpslMap.has(order.coin)) {
@@ -222,11 +223,11 @@ export function usePositionsPolling({
       });
       
       // Parse all spot balances
-      const spotBalances: SpotBalance[] = (spotState?.balances || []).map((b: any) => ({
+      const spotBalances: SpotBalance[] = (spotState?.balances || []).map((b) => ({
         coin: b.coin,
-        token: parseInt(b.token || 0),
-        total: parseFloat(b.total || 0),
-        hold: parseFloat(b.hold || 0)
+        token: Number(b.token || 0),
+        total: Number(b.total || 0),
+        hold: Number(b.hold || 0)
       }));
       
       const usdhBalance = spotBalances.find(b => b.coin === 'USDH')?.total || 0;
@@ -238,11 +239,11 @@ export function usePositionsPolling({
       });
       
       // Extract base values (from main DEX state)
-      const accountValue = parseFloat(mainUserState?.marginSummary?.accountValue || mainUserState?.accountValue || 0);
-      const totalRawUsd = parseFloat(mainUserState?.totalRawUsd || 0);
-      const withdrawable = parseFloat(mainUserState?.withdrawable || 0);
-      const marginUsed = parseFloat(mainUserState?.marginSummary?.totalMarginUsed || 0);
-      const totalNtlPos = parseFloat(mainUserState?.marginSummary?.totalNtlPos || 0);
+      const accountValue = Number(mainUserState?.marginSummary?.accountValue || mainUserState?.accountValue || 0);
+      const totalRawUsd = Number(mainUserState?.totalRawUsd || 0);
+      const withdrawable = Number(mainUserState?.withdrawable || 0);
+      const marginUsed = Number(mainUserState?.marginSummary?.totalMarginUsed || 0);
+      const totalNtlPos = Number(mainUserState?.marginSummary?.totalNtlPos || 0);
       
       // Calculate SPOT equity using real-time prices from WebSocket
       const pricesStore = useSpotPricesStore.getState();
@@ -252,19 +253,19 @@ export function usePositionsPolling({
       const perpsBalance = accountValue;
       
       // CROSS MARGIN RATIO - maintenance margin / portfolio value * 100
-      const maintenanceMarginForRatio = parseFloat(mainUserState?.crossMaintenanceMarginUsed || 0);
+      const maintenanceMarginForRatio = Number(mainUserState?.crossMaintenanceMarginUsed || 0);
       const crossMarginRatio = accountValue > 0 ? (maintenanceMarginForRatio / accountValue) * 100 : 0;
       
       // Extract MAINTENANCE MARGIN
-      const maintenanceMargin = parseFloat(mainUserState?.crossMaintenanceMarginUsed || 0);
+      const maintenanceMargin = Number(mainUserState?.crossMaintenanceMarginUsed || 0);
       
       // Calculate CROSS ACCOUNT LEVERAGE (notional / account value)
       const crossAccountLeverage = accountValue > 0 ? totalNtlPos / accountValue : 0;
       
       // Calculate available for trading from crossMarginSummary (correct for isolated margin)
-      const crossMargin = mainUserState?.crossMarginSummary || mainUserState?.marginSummary || {};
-      const crossAccountValue = parseFloat(crossMargin?.accountValue || 0);
-      const crossMarginUsed = parseFloat(crossMargin?.totalMarginUsed || 0);
+      const crossMargin = mainUserState?.crossMarginSummary || mainUserState?.marginSummary;
+      const crossAccountValue = Number(crossMargin?.accountValue || 0);
+      const crossMarginUsed = Number(crossMargin?.totalMarginUsed || 0);
       const availableForTrading = crossAccountValue - crossMarginUsed;
       
       const accountSummary: AccountSummary = {
@@ -293,9 +294,9 @@ export function usePositionsPolling({
         queriedDexNames
       });
       
-    } catch (error: any) {
+    } catch (error) {
       logError('[POSITIONS-POLLING] Error fetching data:', error);
-      store.setError(error.message);
+      store.setError(errorMessage(error));
     }
   }, [userAddress, store]);
   
@@ -381,8 +382,8 @@ export function usePositionsPolling({
       // Subscribe to user events
       await wsClientRef.current.userEvents(
         { user: userAddress },
-        (event: any) => {
-          log('[POSITIONS-POLLING] WS event:', event.type);
+        (event) => {
+          log('[POSITIONS-POLLING] WS event:', 'type' in event ? event.type : 'update');
           // Trigger refresh on any event
           fetchPositionsAndOrders();
         }

@@ -1,3 +1,5 @@
+import { errorMessage } from '@/utils/errorMessage'
+import { firstStatus } from '@/utils/orderStatus'
 import { FundingPair } from '@/types/funding'
 import { atrService } from '@/services/ATRService'
 import { HyperliquidOrderClient } from '@/services/HyperliquidOrderClient'
@@ -186,10 +188,10 @@ export class FundingPairTradeExecutor {
         status: monitored.status === 'COMPLETED' ? 'COMPLETED' : 'PARTIAL',
         executionId
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('[FundingPairTradeExecutor] Error:', error)
       this.activeExecutions.delete(executionId)
-      return { success: false, error: error.message || 'Execution failed' }
+      return { success: false, error: errorMessage(error) || 'Execution failed' }
     }
   }
 
@@ -233,14 +235,8 @@ export class FundingPairTradeExecutor {
     return { success: true, orderId, limitPrice }
   }
 
-  private extractOrderId(result: any): string | null {
-    return (
-      result?.oid ||
-      result?.result?.response?.data?.statuses?.[0]?.resting?.oid ||
-      result?.result?.response?.data?.statuses?.[0]?.filled?.oid ||
-      result?.orderId ||
-      null
-    )?.toString() || null
+  private extractOrderId(result: unknown): string | null {
+    return firstStatus(result).oid ?? null
   }
 
   private async startLegChase(orderId: string, symbol: string, direction: PairDirection, size: number, price: number) {
@@ -389,7 +385,7 @@ export class FundingPairTradeExecutor {
 
   private async persistHistory(pair: FundingPair, execution: ExecutionState, userAddress: string, tradeSize: number) {
     const history = FundingService.loadHistory()
-    const exists = history.pairs.some((p: any) =>
+    const exists = history.pairs.some((p) =>
       p.longSymbol === execution.symbolA &&
       p.shortSymbol === execution.symbolB &&
       p.status === 'ACTIVE'
@@ -441,7 +437,7 @@ export class FundingPairTradeExecutor {
   }
 
   private async cancelOrderWithRetry(symbol: string, orderId: string, maxAttempts = 4) {
-    let lastError: any = null
+    let lastError: unknown = null
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
@@ -460,8 +456,8 @@ export class FundingPairTradeExecutor {
       }
     }
 
-    console.error(`[FundingPairTradeExecutor] Failed to cancel ${symbol} order ${orderId}:`, lastError?.message)
-    return { success: false, error: lastError?.message }
+    console.error(`[FundingPairTradeExecutor] Failed to cancel ${symbol} order ${orderId}:`, errorMessage(lastError))
+    return { success: false, error: errorMessage(lastError) }
   }
 
   private async closeOrphanedPosition(symbol: string, userAddress: string) {
@@ -471,9 +467,9 @@ export class FundingPairTradeExecutor {
         console.error(`[FundingPairTradeExecutor] Failed to close ${symbol}:`, result.error)
       }
       return result
-    } catch (error: any) {
+    } catch (error) {
       console.error(`[FundingPairTradeExecutor] Error closing ${symbol}:`, error)
-      return { success: false, error: error.message }
+      return { success: false, error: errorMessage(error) }
     }
   }
 

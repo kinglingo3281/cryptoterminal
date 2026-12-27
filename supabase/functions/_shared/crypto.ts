@@ -74,8 +74,8 @@ export async function verifyPrivyToken(token: string) {
   console.log('[VERIFY-TOKEN] User ID:', user.id);
   
   // Extract wallet address from linked_accounts
-  const walletAccount = user.linked_accounts?.find((acc: any) => acc.type === 'wallet');
-  const emailAccount = user.linked_accounts?.find((acc: any) => acc.type === 'email');
+  const walletAccount = user.linked_accounts?.find((acc: {type:string; address?:string; email?:string}) => acc.type === 'wallet');
+  const emailAccount = user.linked_accounts?.find((acc: {type:string; address?:string; email?:string}) => acc.type === 'email');
   
   return {
     id: user.id,

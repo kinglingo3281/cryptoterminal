@@ -33,7 +33,7 @@ const formatPrice = (p: number) => {
   return `$${p.toFixed(6)}`
 }
 
-export function PositionAlertsTable({ positionAlerts, symbol }: PositionAlertsTableProps) {
+export function PositionAlertsTable({ positionAlerts }: PositionAlertsTableProps) {
   if (!positionAlerts) {
     return (
       <div className="p-4 bg-muted/30 rounded-lg border border-border">
@@ -46,9 +46,6 @@ export function PositionAlertsTable({ positionAlerts, symbol }: PositionAlertsTa
     )
   }
 
-  const signal = positionAlerts.signal || 'NEUTRAL'
-  const signalClass = signal.includes('BULLISH') ? 'text-primary' : signal.includes('BEARISH') ? 'text-destructive' : 'text-muted-foreground'
-  const signalBgClass = signal.includes('BULLISH') ? 'bg-primary/10' : signal.includes('BEARISH') ? 'bg-destructive/10' : 'bg-muted'
   const alerts = positionAlerts.alerts || []
 
   return (
@@ -72,21 +69,21 @@ export function PositionAlertsTable({ positionAlerts, symbol }: PositionAlertsTa
               </tr>
             </thead>
             <tbody>
-              {alerts.map((alert: any, idx) => {
+              {alerts.map((alert, idx) => {
                 const a = alert
                 const wallet = a.wallet || ''
                 const type = a.type || ''
                 const label = a.label || ''
                 const side = a.side || ''
-                const entry = parseFloat(a.entry || 0)
-                const liq = parseFloat(a.liq_px || 0)
-                const sizeUsd = Math.abs(parseFloat(a.delta || a.notional || 0))
-                const balance = parseFloat(a.balance || 0)
-                const pnl = parseFloat(a.pos_pnl || a.pnl || 0)
+                const entry = Number(a.entry || 0)
+                const liq = Number(a.liq_px || 0)
+                const sizeUsd = Math.abs(Number(a.delta || a.notional || 0))
+                const balance = Number(a.balance || 0)
+                const pnl = Number(a.pos_pnl || a.pnl || 0)
                 // holding_time is in HOURS from API
-                const holdHours = parseFloat(a.holding_time || 0)
+                const holdHours = Number(a.holding_time || 0)
                 const mode = a.margin_mode || 'CROSS'
-                const sym = a.coin || ''
+
                 return (
                   <tr key={`${wallet}-${idx}`} className="border-b border-border/30 hover:bg-muted/30">
                     <td className="py-1.5 px-2">

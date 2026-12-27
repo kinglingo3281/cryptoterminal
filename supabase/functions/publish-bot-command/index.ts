@@ -16,7 +16,7 @@ async function hashToken(token: string): Promise<string> {
 }
 
 // Validate bot token and return user info
-async function validateBotToken(authHeader: string, supabase: any) {
+async function validateBotToken(authHeader: string, supabase: ReturnType<typeof createClient>) {
   let rawToken = authHeader;
   if (authHeader.toLowerCase().startsWith('bearer ')) {
     rawToken = authHeader.substring(7);

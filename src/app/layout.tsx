@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { GeistSans as geistSans } from "geist/font/sans";
+import { GeistMono as geistMono } from "geist/font/mono";
 import "./globals.css";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { SSEProvider } from "@/providers/SSEProvider";
@@ -11,16 +12,6 @@ import { AppInitializer } from "@/components/AppInitializer";
 import { SignalRequestListener } from "@/components/SignalRequestListener";
 // import { BotProvider } from "@/components/providers/BotProvider";
 import { Toaster } from "sonner";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "Trading Terminal",

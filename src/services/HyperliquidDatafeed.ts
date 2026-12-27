@@ -24,10 +24,8 @@ interface KLineData {
     volume?: number;
 }
 
-type DatafeedSubscribeCallback = (data: KLineData) => void;
-
 export class HyperliquidDatafeed {
-    private subscriptions: Map<string, any> = new Map();
+    private subscriptions: Map<string, Promise<import('@/types/exchange').Feed> | undefined> = new Map();
     private currentSymbol: string = '';
     private currentPeriod: string = '';
 
@@ -144,7 +142,7 @@ export class HyperliquidDatafeed {
             const unsubscribe = hyperliquid.subscribeToCandles(
                 symbol.ticker,
                 interval,
-                (data: any) => {
+                (data: import('@/types/exchange').Candle) => {
                     // Prevent race condition: ignore updates if symbol/period has changed
                     if (symbol.ticker !== this.currentSymbol || interval !== this.currentPeriod) {
                         console.log(`[🚫 DATAFEED] Ignoring stale update for ${symbol.ticker} ${interval} (current: ${this.currentSymbol} ${this.currentPeriod})`);
@@ -162,7 +160,13 @@ export class HyperliquidDatafeed {
                 }
             );
 
+            if (!unsubscribe) return;
+            this.release(key);
             this.subscriptions.set(key, unsubscribe);
+            void unsubscribe.catch(error => {
+                if (this.subscriptions.get(key) === unsubscribe) this.subscriptions.delete(key);
+                console.warn('Candle subscription failed', error);
+            });
         } catch (error) {
             console.error('[HyperliquidDatafeed] Error subscribing:', error);
         }
@@ -177,9 +181,21 @@ export class HyperliquidDatafeed {
             const key = `${symbol.ticker}_${interval}`;
             console.log(`[🔕 DATAFEED] Unsubscribing from ${symbol.ticker} ${interval} (${period.text})`);
             
+            this.release(key);
+        } catch (error) {
+            console.warn("Invalid candle subscription", error);
+        }
+    }
+
+    dispose() {
+        for (const key of this.subscriptions.keys()) this.release(key);
+    }
+
+    private release(key: string) {
+        try {
             const unsubscribe = this.subscriptions.get(key);
-            if (unsubscribe && typeof unsubscribe === 'function') {
-                unsubscribe();
+            if (unsubscribe) {
+                void unsubscribe.then(sub => sub.unsubscribe()).catch(err => console.warn('Candle unsubscribe failed', err));
                 this.subscriptions.delete(key);
             }
         } catch (error) {

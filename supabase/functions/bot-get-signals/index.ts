@@ -15,7 +15,7 @@ async function hashToken(token: string): Promise<string> {
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function validateBotToken(authHeader: string, supabase: any) {
+async function validateBotToken(authHeader: string, supabase: ReturnType<typeof createClient>) {
   let rawToken = authHeader
   if (authHeader.toLowerCase().startsWith('bearer ')) {
     rawToken = authHeader.substring(7)
@@ -92,7 +92,7 @@ serve(async (req) => {
     
     // Parse query params for filters
     const url = new URL(req.url)
-    const filters: any = {}
+    const filters: Record<string, string | number | null> = {}
     
     if (url.searchParams.get('asset')) filters.asset = url.searchParams.get('asset')
     if (url.searchParams.get('direction')) filters.direction = url.searchParams.get('direction')
@@ -116,7 +116,7 @@ serve(async (req) => {
     const requestChannel = supabase.channel('signal_requests')
     
     // Set up promise to wait for response
-    const responsePromise = new Promise<any>((resolve, reject) => {
+    const responsePromise = new Promise<{signals?: unknown[]; count?: number; cached_at?: string}>((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(new Error('Request timeout - browser may be offline'))
       }, 10000) // 10 second timeout
@@ -126,7 +126,7 @@ serve(async (req) => {
       
       // Subscribe to response channel
       responseChannel
-        .on('broadcast', { event: 'response' }, (payload: any) => {
+        .on('broadcast', { event: 'response' }, (payload) => {
           clearTimeout(timeout)
           resolve(payload.payload)
         })

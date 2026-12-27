@@ -18,7 +18,7 @@ export function CancelAllOrdersModal({
 }: CancelAllOrdersModalProps) {
     const handleConfirm = () => {
         onClose()
-        onConfirm().catch((error: any) => {
+        onConfirm().catch((error) => {
             console.error('[CancelAllOrdersModal] Error:', error)
         })
     }

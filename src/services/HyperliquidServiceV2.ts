@@ -1,5 +1,6 @@
-import { InfoClient, HttpTransport, WebSocketTransport, ExchangeClient, SubscriptionClient } from '@nktkas/hyperliquid';
-import { ethers } from 'ethers';
+import type { AssetMeta } from "@/types/exchange"
+import { WebSocketTransport, ExchangeClient, SubscriptionClient } from '@nktkas/hyperliquid';
+
 import { DualNodeClient } from './DualNodeClient';
 
 export type CandleInterval = '1m' | '3m' | '5m' | '15m' | '30m' | '1h' | '2h' | '4h' | '8h' | '12h' | '1d' | '3d' | '1w' | '1M';
@@ -28,7 +29,7 @@ export class HyperliquidServiceV2 {
     private exchangeClient: ExchangeClient | null = null;
     private subscriptionClient: SubscriptionClient | null = null;
     private wsTransport: WebSocketTransport | null = null;
-    private meta: any = null;
+    private meta: AssetMeta | null = null;
     private assetMap: Map<string, number> = new Map();
     private assetMetadataCache: Map<string, { szDecimals: number; priceDecimals: number }> = new Map();
     private statusListeners: Array<(isUsingFallback: boolean) => void> = [];
@@ -92,9 +93,9 @@ export class HyperliquidServiceV2 {
             const infoClient = await this.dualNodeClient.getInfoClient();
             this.meta = await infoClient.meta();
             
-            this.meta.universe.forEach((asset: any, index: number) => {
+            this.meta.universe.forEach((asset, index: number) => {
                 this.assetMap.set(asset.name, index);
-                const szDecimals = parseInt(asset.szDecimals) || 4;
+                const szDecimals = asset.szDecimals ?? 4;
                 this.assetMetadataCache.set(asset.name, {
                     szDecimals,
                     priceDecimals: 6 - szDecimals
@@ -123,9 +124,10 @@ export class HyperliquidServiceV2 {
         
         const mids = await this.getMarketData();
         
-        return this.meta.universe.map((asset: any, index: number) => {
+        if (!this.meta) throw new Error("Asset metadata unavailable")
+        return this.meta.universe.map((asset, index: number) => {
             const price = parseFloat(mids[index]);
-            const szDecimals = parseInt(asset.szDecimals) || 4;
+            const szDecimals = asset.szDecimals ?? 4;
             
             return {
                 name: asset.name,
@@ -155,12 +157,12 @@ export class HyperliquidServiceV2 {
         try {
             const candles = await infoClient.candleSnapshot({
                 coin: symbol,
-                interval: candleInterval as any,
+                interval: candleInterval,
                 startTime: startTime || Date.now() - 86400000,
                 endTime: endTime
             });
 
-            return candles.map((candle: any) => ({
+            return candles.slice(-Math.max(1, Math.trunc(limit))).map((candle) => ({
                 time: candle.t * 1000, // Convert to milliseconds
                 open: parseFloat(candle.o),
                 high: parseFloat(candle.h),

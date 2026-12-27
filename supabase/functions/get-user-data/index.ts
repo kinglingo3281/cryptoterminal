@@ -68,7 +68,7 @@ serve(async (req) => {
       .eq('user_id', user.id);
     
     const masterKey = base64Decode(Deno.env.get('ENCRYPTION_MASTER_KEY')!);
-    const decryptedKeys: { [key: string]: any } = {};
+    const decryptedKeys: { [key: string]: unknown } = {};
     
     for (const row of encryptedKeys || []) {
       try {

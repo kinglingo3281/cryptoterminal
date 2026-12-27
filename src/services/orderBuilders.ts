@@ -1,3 +1,5 @@
+import type { OrderBatch } from '../types/exchange'
+type WireOrder = OrderBatch['orders'][number]
 import type { OrderData } from './HyperliquidOrderClient'
 
 export interface OrderBuilderDependencies {
@@ -15,7 +17,7 @@ export function validateOrderData(orderData: OrderData): { isValid: boolean; err
     if (!orderData.orderSide || !['buy', 'sell'].includes(orderData.orderSide)) {
         errors.push('Valid order side (buy/sell) is required')
     }
-    if (!orderData.size || orderData.size <= 0) {
+    if (!orderData.size || !Number.isFinite(orderData.size) || orderData.size <= 0) {
         errors.push('Valid order size is required')
     }
     if (!orderData.orderType || !['market', 'limit'].includes(orderData.orderType)) {
@@ -24,7 +26,7 @@ export function validateOrderData(orderData: OrderData): { isValid: boolean; err
 
     // Price validation for limit orders
     if (orderData.orderType === 'limit') {
-        const hasValidPrice = orderData.price && !isNaN(orderData.price) && orderData.price > 0
+        const hasValidPrice = orderData.price && Number.isFinite(orderData.price) && orderData.price > 0
         const hasTpSlOrders = orderData.tpslEnabled && (orderData.tpPrice || orderData.slPrice)
         
         if (!hasValidPrice && !hasTpSlOrders) {
@@ -54,15 +56,17 @@ export function validateOrderData(orderData: OrderData): { isValid: boolean; err
 
 export class OrderBuilder {
     constructor(private readonly dependencies: OrderBuilderDependencies) {}
-    async buildSDKOrder(orderData: OrderData): Promise<any> {
+    async buildSDKOrder(orderData: OrderData): Promise<OrderBatch> {
+        const check = validateOrderData(orderData)
+        if (!check.isValid) throw new Error(check.errors.join("; "))
         // Get asset index (caches szDecimals)
         const assetIndex = await this.dependencies.getAssetIndex(orderData.asset)
         const cloid = this.dependencies.generateCLOID()
-        const orders: any[] = []
+        const orders: WireOrder[] = []
         const isSpotAsset = orderData.asset.startsWith('@')
 
         // Build entry order
-        const hasValidPrice = orderData.price && !isNaN(orderData.price) && orderData.price > 0
+        const hasValidPrice = orderData.price && Number.isFinite(orderData.price) && orderData.price > 0
         const isMarketOrder = orderData.orderType === 'market'
 
         if (isMarketOrder || hasValidPrice) {
@@ -105,15 +109,15 @@ export class OrderBuilder {
         }
     }
 
-    private async buildEntryOrder(orderData: OrderData, assetIndex: number, cloid: string): Promise<any> {
+    private async buildEntryOrder(orderData: OrderData, assetIndex: number, cloid: string): Promise<WireOrder> {
         const roundedSize = this.dependencies.roundToSizeDecimals(orderData.size)
-        if (roundedSize === null) {
+        if (roundedSize === null || !Number.isFinite(roundedSize) || roundedSize <= 0) {
             throw new Error('Invalid order size')
         }
 
         const isSpot = orderData.asset.startsWith('@')
 
-        const baseOrder: any = {
+        const baseOrder = {
             a: assetIndex,
             b: orderData.orderSide === 'buy',
             s: String(roundedSize),
@@ -136,40 +140,42 @@ export class OrderBuilder {
                 ? basePrice * (1 + slippageBuffer)
                 : basePrice * (1 - slippageBuffer)
             
-            baseOrder.p = String(this.dependencies.roundToTickSize(priceWithSlippage))
+            const price = this.checkedPrice(priceWithSlippage)
             // Spot market orders use Ioc (Immediate-or-Cancel), perps use Gtc
-            baseOrder.t = { limit: { tif: isSpot ? 'Ioc' : 'Gtc' } }
+            return { ...baseOrder, p: price, t: { limit: { tif: isSpot ? 'Ioc' : 'Gtc' } } }
         }
         // Limit order
         else if (orderData.orderType === 'limit' && orderData.price) {
-            const roundedPrice = this.dependencies.roundToTickSize(orderData.price)
-            if (roundedPrice === null) {
-                throw new Error('Invalid price for limit order')
-            }
-            baseOrder.p = String(roundedPrice)
-            baseOrder.t = { limit: { tif: 'Gtc' } }
+            return { ...baseOrder, p: this.checkedPrice(orderData.price), t: { limit: { tif: 'Gtc' } } }
         }
-
-        return baseOrder
+        throw new Error('Missing entry price')
     }
 
-    private async buildTPOrder(orderData: OrderData, assetIndex: number, cloid: string): Promise<any> {
-        const tpPrice = parseFloat(orderData.tpPrice as any)
+    private checkedPrice(value: number): string {
+        const rounded = this.dependencies.roundToTickSize(value)
+        if (rounded === null || !Number.isFinite(rounded) || rounded <= 0) {
+            throw new Error('Price must remain positive after rounding')
+        }
+        return String(rounded)
+    }
+
+    private async buildTPOrder(orderData: OrderData, assetIndex: number, cloid: string): Promise<WireOrder> {
+        const tpPrice = parseFloat(String(orderData.tpPrice))
         const roundedSize = this.dependencies.roundToSizeDecimals(orderData.size)
-        if (roundedSize === null) {
+        if (roundedSize === null || !Number.isFinite(roundedSize) || roundedSize <= 0) {
             throw new Error('Failed to round order size')
         }
 
-        const tpOrder = {
+        const tpOrder: WireOrder = {
             a: assetIndex,
             b: orderData.orderSide !== 'buy',
-            p: String(this.dependencies.roundToTickSize(tpPrice)),
+            p: this.checkedPrice(tpPrice),
             s: String(roundedSize),
             r: true,
             t: {
                 trigger: {
                     isMarket: orderData.tpIsLimit === false,
-                    triggerPx: String(this.dependencies.roundToTickSize(tpPrice)),
+                    triggerPx: this.checkedPrice(tpPrice),
                     tpsl: 'tp'
                 }
             },
@@ -178,23 +184,23 @@ export class OrderBuilder {
         return tpOrder
     }
 
-    private async buildSLOrder(orderData: OrderData, assetIndex: number, cloid: string): Promise<any> {
-        const slPrice = parseFloat(orderData.slPrice as any)
+    private async buildSLOrder(orderData: OrderData, assetIndex: number, cloid: string): Promise<WireOrder> {
+        const slPrice = parseFloat(String(orderData.slPrice))
         const roundedSize = this.dependencies.roundToSizeDecimals(orderData.size)
-        if (roundedSize === null) {
+        if (roundedSize === null || !Number.isFinite(roundedSize) || roundedSize <= 0) {
             throw new Error('Failed to round order size')
         }
 
-        const slOrder = {
+        const slOrder: WireOrder = {
             a: assetIndex,
             b: orderData.orderSide !== 'buy',
-            p: String(this.dependencies.roundToTickSize(slPrice)),
+            p: this.checkedPrice(slPrice),
             s: String(roundedSize),
             r: true,
             t: {
                 trigger: {
                     isMarket: orderData.slIsLimit === false,
-                    triggerPx: String(this.dependencies.roundToTickSize(slPrice)),
+                    triggerPx: this.checkedPrice(slPrice),
                     tpsl: 'sl'
                 }
             },

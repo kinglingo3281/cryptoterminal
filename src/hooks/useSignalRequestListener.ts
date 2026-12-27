@@ -37,7 +37,7 @@ interface SignalRequest {
 export function useSignalRequestListener() {
   const { user } = useUserStore()
   const { allTrades, isConnected } = useSSEData()
-  const supabaseRef = useRef<any>(null)
+  const supabaseRef = useRef<import('@supabase/supabase-js').SupabaseClient | null>(null)
 
   // Calculate reward/risk ratio
   const calculateRR = useCallback((signal: TradeSignal): number => {
@@ -97,7 +97,7 @@ export function useSignalRequestListener() {
   }, [allTrades, calculateRR])
 
   // Handle incoming signal request
-  const handleRequest = useCallback(async (payload: any) => {
+  const handleRequest = useCallback(async (payload: { payload: SignalRequest }) => {
     const request = payload.payload as SignalRequest
     
     log('[SignalListener] Received request:', request.request_id, 'Filters:', request.filters)
@@ -115,7 +115,9 @@ export function useSignalRequestListener() {
     
     // Send response to specific channel for this request
     const channelName = `signal_request_${request.request_id}`
-    const responseChannel = supabaseRef.current.channel(channelName)
+    const client = supabaseRef.current
+    if (!client) return
+    const responseChannel = client.channel(channelName)
     
     await responseChannel.subscribe(async (status: string) => {
       if (status === 'SUBSCRIBED') {
@@ -131,7 +133,7 @@ export function useSignalRequestListener() {
         
         // Cleanup after sending
         setTimeout(() => {
-          supabaseRef.current.removeChannel(responseChannel)
+          client.removeChannel(responseChannel)
         }, 1000)
       }
     })

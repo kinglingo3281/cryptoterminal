@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 import { useChaseStore } from '@/store/useChaseStore'
 import { useTrackerStore } from '@/store/useTrackerStore'
 import { useFundingStore } from '@/store/useFundingStore'
@@ -6,12 +7,12 @@ import { atrService } from '@/services/ATRService'
 import type { CommandHandler } from './types'
 
 export const executeQueryCommand: CommandHandler = async (command, context) => {
-    const {executeQuickTrade,allTrades,user,apiKeys,orderClientRef,chaseServiceRef,gridServiceRef,log} = context
+    const { allTrades, user, apiKeys, gridServiceRef, log } = context
     switch (command.command_type) {        case 'get_chases': {
           const payload = command.payload as { asset?: string; chase_id?: string }
           const activeChases = useChaseStore.getState().activeChases
 
-          let chases: any[] = []
+          let chases: import('@/types/chase').ChaseData[] = []
 
           if (payload.chase_id) {
             // Get specific chase
@@ -68,7 +69,7 @@ export const executeQueryCommand: CommandHandler = async (command, context) => {
           }
 
           const payload = command.payload as { asset?: string; grid_id?: string }
-          let grids: any[] = []
+          let grids: import('@/types/grid').GridState[] = []
 
           if (payload.grid_id) {
             // Get specific grid
@@ -94,7 +95,7 @@ export const executeQueryCommand: CommandHandler = async (command, context) => {
             base_percent_distance: g.basePercentDistance,
             is_percent: g.isPercent,
             anchor: g.anchor,
-            orders: g.orders.map((o: any) => ({
+            orders: g.orders.map((o) => ({
               side: o.side,
               level: o.level,
               oid: o.oid,
@@ -105,7 +106,7 @@ export const executeQueryCommand: CommandHandler = async (command, context) => {
               percent_distance: o.percentDistance
             })),
             order_count: g.orders.length,
-            active_orders: g.orders.filter((o: any) => o.status === 'active').length
+            active_orders: g.orders.filter((o) => o.status === 'active').length
           }))
 
           return {
@@ -232,13 +233,13 @@ export const executeQueryCommand: CommandHandler = async (command, context) => {
                 long_liquidations_count: symbolData.liquidation_heatmap.long_liquidations?.length || 0,
                 short_liquidations_count: symbolData.liquidation_heatmap.short_liquidations?.length || 0,
                 // Include top 10 liquidation levels each side
-                top_long_liquidations: symbolData.liquidation_heatmap.long_liquidations?.slice(0, 10).map((l: any) => ({
+                top_long_liquidations: symbolData.liquidation_heatmap.long_liquidations?.slice(0, 10).map((l) => ({
                   price: l.price_bucket || l.price,
                   total_value: l.total_value,
                   total_pnl: l.total_pnl,
                   concentration: l.concentration
                 })),
-                top_short_liquidations: symbolData.liquidation_heatmap.short_liquidations?.slice(0, 10).map((l: any) => ({
+                top_short_liquidations: symbolData.liquidation_heatmap.short_liquidations?.slice(0, 10).map((l) => ({
                   price: l.price_bucket || l.price,
                   total_value: l.total_value,
                   total_pnl: l.total_pnl,
@@ -272,14 +273,14 @@ export const executeQueryCommand: CommandHandler = async (command, context) => {
                 by_label: symbolData.by_label || symbolData.breakdown?.by_label,
                 by_cohort: symbolData.by_cohort || symbolData.breakdown?.by_cohort,
                 by_size: symbolData.by_size || symbolData.breakdown?.by_size,
-                by_label_all: (symbolData as any).by_label_all || symbolData.breakdown?.by_label_all || symbolData.by_label,
-                by_cohort_all: (symbolData as any).by_cohort_all || symbolData.breakdown?.by_cohort_all || symbolData.by_cohort,
-                by_size_all: (symbolData as any).by_size_all || symbolData.breakdown?.by_size_all || symbolData.by_size,
+                by_label_all: symbolData.by_label_all || symbolData.breakdown?.by_label_all || symbolData.by_label,
+                by_cohort_all: symbolData.by_cohort_all || symbolData.breakdown?.by_cohort_all || symbolData.by_cohort,
+                by_size_all: symbolData.by_size_all || symbolData.breakdown?.by_size_all || symbolData.by_size,
                 hot_zone_pct: symbolData.summary?.hot_zone_pct || symbolData.breakdown?.hot_zone_pct,
                 total_positions: symbolData.summary?.total_positions || symbolData.breakdown?.total_positions,
                 filtered_positions: symbolData.summary?.filtered_positions || symbolData.breakdown?.filtered_positions,
-                avg_leverage: symbolData.breakdown?.avg_leverage || (symbolData as any).summary?.avg_leverage,
-                coverage_pct: symbolData.breakdown?.coverage_pct || (symbolData as any).summary?.coverage_pct
+                avg_leverage: symbolData.breakdown?.avg_leverage || symbolData.summary?.avg_leverage,
+                coverage_pct: symbolData.breakdown?.coverage_pct || symbolData.summary?.coverage_pct
               },
 
               // Funding
@@ -295,7 +296,7 @@ export const executeQueryCommand: CommandHandler = async (command, context) => {
           }
 
           // Find signal in allTrades from SSE
-          const signal = allTrades.find(t => t.id === payload.signal_id) as any
+          const signal = allTrades.find(t => t.id === payload.signal_id)
 
           if (!signal) {
             return { success: false, error: `Signal not found: ${payload.signal_id}` }
@@ -495,8 +496,8 @@ export const executeQueryCommand: CommandHandler = async (command, context) => {
                 }
               }
             }
-          } catch (error: any) {
-            return { success: false, error: `ATR calculation failed: ${error.message}` }
+          } catch (error) {
+            return { success: false, error: `ATR calculation failed: ${errorMessage(error)}` }
           }
         }
 

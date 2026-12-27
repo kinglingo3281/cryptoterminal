@@ -62,6 +62,8 @@ export interface MultiExchangeCVD {
 }
 
 export interface LiquidationLevel {
+  price_bucket?: number
+  count?: number
   price: number
   total_value: number
   total_pnl: number
@@ -102,8 +104,8 @@ export interface LiquidationHeatmap {
 }
 
 export interface OrderbookHeatmap {
-  bids: Array<{ price: number; size: number; total: number }>
-  asks: Array<{ price: number; size: number; total: number }>
+  bids: Array<{ price: number; size: number; total: number; price_bucket?:number; total_value?:number; order_count?:number; count?:number; concentration?:string; top1_pct?:number }>
+  asks: Array<{ price: number; size: number; total: number; price_bucket?:number; total_value?:number; order_count?:number; count?:number; concentration?:string; top1_pct?:number }>
   spread: number
   spread_pct: number
   imbalance: number
@@ -121,6 +123,7 @@ export interface PositionAlerts {
   dumb_long: number
   dumb_short: number
   alerts?: Array<{
+    coin?:string; liq_px?:number; pos_pnl?:number; delta?:number; notional?:number
     wallet: string
     symbol: string
     side: string
@@ -139,6 +142,13 @@ export interface PositionAlerts {
 }
 
 export interface FragileWallet {
+  account_value?: number
+  total_notional?: number
+  total_pnl?: number
+  margin_usage_pct?: number
+  hold_duration?: number
+  net_position: number
+  positions?: Array<{coin: string; side: string; notional: number; size: number; entry: number; pnl: number; liq: number; liq_px?:number; margin_mode?:string}>
   wallet: string
   symbol: string
   side: string
@@ -178,6 +188,9 @@ export interface PerpSignals {
 
 // Breakdown data by skill/cohort/equity
 export interface BreakdownEntry {
+  long_exposure?: number
+  short_exposure?: number
+  total_count?: number
   long_usd: number
   short_usd: number
   net_usd: number
@@ -192,6 +205,8 @@ export interface BreakdownEntry {
   avg_leverage?: number
   avg_score?: number
   top_wallets?: Array<{
+    addr?: string
+    is_long?: boolean
     wallet: string
     label: string
     cohort: string
@@ -292,6 +307,8 @@ export interface SymbolData {
   by_size_all?: Record<string, BreakdownEntry>
   // Summary data
   summary?: {
+    avg_leverage?: number
+    coverage_pct?: number
     hot_zone_pct?: number
     total_positions?: number
     filtered_positions?: number
@@ -340,15 +357,7 @@ interface TrackerStore {
 }
 
 // Helper to safely read from localStorage
-const getStoredValue = <T>(key: string, defaultValue: T): T => {
-  if (typeof window === 'undefined') return defaultValue
-  try {
-    const stored = localStorage.getItem(key)
-    return stored ? (stored as unknown as T) : defaultValue
-  } catch {
-    return defaultValue
-  }
-}
+
 
 export const useTrackerStore = create<TrackerStore>((set, get) => ({
   // Initial state - restore from localStorage where applicable

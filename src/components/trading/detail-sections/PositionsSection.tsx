@@ -117,33 +117,3 @@ function getAllPositions(trade: EnhancedTradeSignal): Array<PositionData & { clu
         parseFloat(String(b.usd_size)) - parseFloat(String(a.usd_size))
     );
 }
-
-function PositionRow({ position }: { position: PositionData & { clusterType?: string; clusterCenter?: number } }) {
-    const trader = (position.trader || position.trader_address || 'Unknown').substring(0, 10) + '...';
-    const usdSize = parseFloat(String(position.usd_size || 0));
-    const price = parseFloat(String(position.price));
-    const entry = parseFloat(String(position.entry_price || 0));
-    const center = position.clusterCenter || 0;
-    
-    return (
-        <div className="grid grid-cols-6 gap-2 text-xs py-1.5 px-2 bg-background/50 border border-border/50 rounded hover:border-primary/30 transition-colors">
-            <div className="font-mono text-[10px] truncate">{trader}</div>
-            <div>
-                <span className={cn(
-                    "px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase",
-                    position.clusterType === 'long' 
-                        ? "bg-primary/20 text-primary"
-                        : "bg-destructive/20 text-destructive"
-                )}>
-                    {position.clusterType || 'N/A'}
-                </span>
-            </div>
-            <div className="font-semibold text-primary">
-                {usdSize > 0 ? `$${usdSize.toLocaleString()}` : '-'}
-            </div>
-            <div className="font-mono">${price.toFixed(4)}</div>
-            <div className="font-mono">${entry > 0 ? entry.toFixed(4) : '-'}</div>
-            <div className="font-mono">${center > 0 ? center.toFixed(4) : '-'}</div>
-        </div>
-    );
-}

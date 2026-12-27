@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { OrderbookHeatmap as OrderbookHeatmapType } from '@/store/useTrackerStore'
 
@@ -26,9 +26,9 @@ const formatVolume = (val: number) => {
   return `${sign}$${val.toFixed(0)}`
 }
 
-const num = (v: any) => parseFloat(v) || 0
+const num = (v: unknown) => parseFloat(String(v)) || 0
 
-const getConcentrationIcon = (row: any) => {
+const getConcentrationIcon = (row: OrderbookHeatmapType["asks"][number]) => {
   const conc = row.concentration || ''
   const top1 = row.top1_pct || 0
   if (conc === 'WHALE') return <span className="text-xs" title={top1 ? `${top1}% from 1 whale` : 'Whale dominated'}>🐋</span>
@@ -36,7 +36,7 @@ const getConcentrationIcon = (row: any) => {
   return null
 }
 
-export function OrderbookHeatmap({ data, symbol, price }: OrderbookHeatmapProps) {
+export function OrderbookHeatmap({ data, price }: OrderbookHeatmapProps) {
   const [showCount, setShowCount] = useState(5)
 
   if (!data) {
@@ -47,22 +47,19 @@ export function OrderbookHeatmap({ data, symbol, price }: OrderbookHeatmapProps)
     )
   }
 
-  const rawAsks = (data.asks || []) as any[]
-  const rawBids = (data.bids || []) as any[]
+  const rawAsks = (data.asks || [])
+  const rawBids = (data.bids || [])
   const imbalancePct = data.imbalance_pct ?? 0
   const totalAsks = rawAsks.length
   const totalBids = rawBids.length
   const asks = rawAsks.slice(0, showCount)
   const bids = rawBids.slice(0, showCount)
 
-  const getRowValue = (r: any) => num(r.total_value || 0)
+  const getRowValue = (r: OrderbookHeatmapType["asks"][number]) => num(r.total_value || 0)
 
-  const maxValue = useMemo(() => {
-    const allVals = [...rawAsks, ...rawBids].map((r: any) => getRowValue(r))
-    return Math.max(...allVals, 1)
-  }, [rawAsks, rawBids, price])
+  const maxValue = Math.max(1, ...rawAsks.map(getRowValue), ...rawBids.map(getRowValue))
 
-  const renderRow = (row: any, type: 'ask' | 'bid', idx: number) => {
+  const renderRow = (row: OrderbookHeatmapType["asks"][number], type: 'ask' | 'bid', idx: number) => {
     const rowPrice = num(row.price_bucket || row.price)
     const value = getRowValue(row)
     const count = row.order_count || row.count || 0

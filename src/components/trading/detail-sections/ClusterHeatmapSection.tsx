@@ -154,7 +154,7 @@ function processClusterData(trade: EnhancedTradeSignal): ProcessedCluster[] {
     }).filter(c => c.price > 0 && c.size > 0);
 }
 
-function renderYAxis(minPrice: number, maxPrice: number, margin: any, plotHeight: number) {
+function renderYAxis(minPrice: number, maxPrice: number, margin: {top:number;bottom:number;left:number;right:number}, plotHeight: number) {
     const ticks = [];
     const numTicks = 6;
     
@@ -179,7 +179,7 @@ function renderYAxis(minPrice: number, maxPrice: number, margin: any, plotHeight
     return <g>{ticks}</g>;
 }
 
-function renderXAxis(margin: any, plotWidth: number, chartHeight: number) {
+function renderXAxis(margin: {top:number;bottom:number;left:number;right:number}, plotWidth: number, chartHeight: number) {
     const percentages = [0, 5, 10, 15, 20];
     const ticks = [];
     
@@ -210,7 +210,7 @@ function renderXAxis(margin: any, plotWidth: number, chartHeight: number) {
     return <g>{ticks}</g>;
 }
 
-function renderTradePriceLines(trade: EnhancedTradeSignal, margin: any, plotWidth: number, plotHeight: number, yMinPrice: number, yMaxPrice: number) {
+function renderTradePriceLines(trade: EnhancedTradeSignal, margin: {top:number;bottom:number;left:number;right:number}, plotWidth: number, plotHeight: number, yMinPrice: number, yMaxPrice: number) {
     const lines = [];
     
     const priceToY = (price: number) => {
@@ -259,7 +259,7 @@ function renderTradePriceLines(trade: EnhancedTradeSignal, margin: any, plotWidt
 function renderClusterBubble(
     cluster: ProcessedCluster, 
     currentPrice: number, 
-    margin: any, 
+    margin: {top:number;bottom:number;left:number;right:number},
     plotWidth: number, 
     plotHeight: number, 
     yMinPrice: number, 

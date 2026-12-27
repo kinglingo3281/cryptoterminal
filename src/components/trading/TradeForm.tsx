@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState, useRef, useEffect, useCallback } from "react"
 import { cn } from "@/lib/utils"
@@ -128,8 +129,8 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
         
         const fetchTickSize = async () => {
             try {
-                await (orderClient as any).getAssetIndex(selectedAsset)
-                const szDecimals = (orderClient as any).assetSzDecimals
+                await orderClient.getAssetIndex(selectedAsset)
+                const szDecimals = orderClient.assetSzDecimals
                 if (szDecimals !== undefined && szDecimals !== null) {
                     const priceDecimals = 6 - szDecimals
                     const calculatedTickSize = Math.pow(10, -priceDecimals)
@@ -176,7 +177,7 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
     const [sizeUnit, setSizeUnit] = useState<'%' | '$' | string>(uiName) // Default to asset mode
     const [showSizeDropdown, setShowSizeDropdown] = useState(false)
     const sizeDropdownRef = useRef<HTMLDivElement>(null)
-    const [isUpdatingSize, setIsUpdatingSize] = useState(false) // Prevent feedback loop
+    const [isUpdatingSize] = useState(false) // Prevent feedback loop
     const [isSizeManuallySet, setIsSizeManuallySet] = useState(false) // Track user control
 
     // Modal States
@@ -244,7 +245,7 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
             client.initialize(apiKeys.hyperliquid.apiKey).then(() => {
                 setOrderClient(client)
                 console.log('[TradeForm] Order client initialized')
-                console.log('[TradeForm] Wallet address:', (client as any).wallet?.address)
+                console.log('[TradeForm] Wallet address:', client.publicAddress)
                 // Background: enable unified account + HIP-3 DEX abstraction on startup
                 client.ensureUnifiedAccount().catch(() => {})
                 client.ensureHip3DexAbstraction().catch(() => {})
@@ -268,7 +269,7 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
         if (isSpotAsset && accountSummary.spotBalances) {
             const tokenToCheck = side === 'long' ? spotQuoteToken : spotBaseToken
             const bal = accountSummary.spotBalances.find(
-                (b: any) => b.coin === tokenToCheck
+                (b: {coin:string}) => b.coin === tokenToCheck
             )
             const available = bal ? (bal.total - bal.hold) : 0
             setAvailableBalance(Math.max(0, available))
@@ -448,7 +449,7 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
                 tpValue = isLong ? currentPrice * 1.02 : currentPrice * 0.98
                 console.log(`[TradeForm] Fallback 2% TP: $${tpValue}`)
             }
-        } catch (error) {
+        } catch {
             // Fallback to 2% on error
             tpValue = isLong ? currentPrice * 1.02 : currentPrice * 0.98
             console.log(`[TradeForm] Error fetching ATR, using 2% fallback: $${tpValue}`)
@@ -478,7 +479,7 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
                 slValue = isLong ? currentPrice * 0.98 : currentPrice * 1.02
                 console.log(`[TradeForm] Fallback 2% SL: $${slValue}`)
             }
-        } catch (error) {
+        } catch {
             // Fallback to 2% on error
             slValue = isLong ? currentPrice * 0.98 : currentPrice * 1.02
             console.log(`[TradeForm] Error fetching ATR, using 2% fallback: $${slValue}`)
@@ -488,15 +489,7 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
     }
 
     // Fill mid price for limit orders
-    const handleFillMidPrice = () => {
-        if (!currentPrice || currentPrice <= 0) {
-            console.log('[TradeForm] Cannot fill mid price - no current price')
-            return
-        }
         
-        setLimitPrice(hyperliquid.formatPriceWithSigFigs(currentPrice))
-        console.log(`[TradeForm] Filled mid price: $${hyperliquid.formatPriceWithSigFigs(currentPrice)}`)
-    }
 
     // Submit order handler
     const handleSubmitOrder = async () => {
@@ -586,9 +579,9 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
                 } else {
                     toast.error(`Chase failed: ${chaseResult.error || 'Unknown'}`)
                 }
-            } catch (error: any) {
+            } catch (error) {
                 console.error('Chase submission error:', error)
-                toast.error(error.message)
+                toast.error(errorMessage(error))
             } finally {
                 setIsSubmitting(false)
             }
@@ -646,9 +639,9 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
                 } else {
                     toast.error(`EV Grid failed: ${gridResult.error || 'Unknown'}`)
                 }
-            } catch (error: any) {
+            } catch (error) {
                 console.error('EVgrid submission error:', error)
-                toast.error(error.message)
+                toast.error(errorMessage(error))
             } finally {
                 setIsSubmitting(false)
             }
@@ -757,9 +750,9 @@ export function TradeForm({ selectedAsset = "HYPE", maxLeverage = 50, displayNam
                     toast.error(`Order failed: ${errMsg}`)
                 }
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[TradeForm] Order error:', error)
-            const errMsg = error?.message || ''
+            const errMsg = errorMessage(error) || ''
             if (isSpotAsset && (errMsg.includes('zero size') || errMsg.includes('insufficient') || errMsg.includes('Order has zero'))) {
                 const token = side === 'long' ? spotQuoteToken : spotBaseToken
                 toast.error(`Spot order failed: Insufficient ${token}`, {

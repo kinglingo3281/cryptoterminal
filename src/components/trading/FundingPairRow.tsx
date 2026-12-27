@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { errorMessage } from '@/utils/errorMessage'
 import { FundingPair } from "@/types/funding"
 import { Position } from "@/types/positions"
 import { FundingStrengthBar } from "./FundingStrengthBar"
@@ -72,8 +73,8 @@ export function FundingPairRow({ pair, positions, pairSize }: FundingPairRowProp
       if (!result.success) {
         setErrorText(result.error || 'Trade failed')
       }
-    } catch (error: any) {
-      setErrorText(error?.message || 'Trade failed')
+    } catch (error) {
+      setErrorText(errorMessage(error) || 'Trade failed')
     } finally {
       setIsExecuting(false)
     }

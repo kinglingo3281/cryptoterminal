@@ -23,7 +23,7 @@ export function CloseAllPositionsModal({
     const handleConfirm = (method: 'market' | 'limit') => {
         setSelectedMethod(method)
         onClose()
-        onConfirm(method).catch((error: any) => {
+        onConfirm(method).catch((error) => {
             console.error('[CloseAllPositionsModal] Error:', error)
         })
     }

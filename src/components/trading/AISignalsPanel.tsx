@@ -1,8 +1,10 @@
 'use client';
+import { errorMessage } from '@/utils/errorMessage'
+import { compareValues } from '@/utils/compareValues'
 
 import { TradeSignal } from '@/hooks/useTradeDataManager';
 import { useSSEData } from '@/providers/SSEProvider';
-import { TrendingUp, TrendingDown, Clock, Target, Shield, Activity, Copy, ExternalLink, ChevronDown } from 'lucide-react';
+import { TrendingUp, TrendingDown, Activity, Copy, ExternalLink, ChevronDown } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { QuickTradeButton } from './QuickTradeButton';
@@ -21,7 +23,7 @@ export function AISignalsPanel({ onSignalClick, className }: AISignalsPanelProps
     const tradesPerPage = 100;
     const [quickTradeCooldowns, setQuickTradeCooldowns] = useState<Set<string>>(new Set());
     const [positionSize, setPositionSize] = useState('2.5%');
-    const { executeQuickTrade, isExecuting } = useQuickTrade();
+    const { executeQuickTrade } = useQuickTrade();
     
     // Filter state
     const [filters, setFilters] = useState({
@@ -47,9 +49,9 @@ export function AISignalsPanel({ onSignalClick, className }: AISignalsPanelProps
     };
 
     const calculateRR = (signal: TradeSignal): string => {
-        const entry = parseFloat(signal.entry_price as any);
-        const tp = parseFloat(signal.target_price as any);
-        const sl = parseFloat(signal.stop_price as any);
+        const entry = parseFloat(String(signal.entry_price));
+        const tp = parseFloat(String(signal.target_price));
+        const sl = parseFloat(String(signal.stop_price));
         
         if (!entry || !tp || !sl || isNaN(entry) || isNaN(tp) || isNaN(sl)) return '-';
         
@@ -139,18 +141,18 @@ export function AISignalsPanel({ onSignalClick, className }: AISignalsPanelProps
     // Apply sorting
     const sortedSignals = useMemo(() => {
         return [...filteredTrades].sort((a, b) => {
-            let valueA: any = a[sortColumn as keyof TradeSignal];
-            let valueB: any = b[sortColumn as keyof TradeSignal];
+            let valueA: unknown = a[sortColumn as keyof TradeSignal];
+            let valueB: unknown = b[sortColumn as keyof TradeSignal];
             
             // Handle timestamps
             if (sortColumn === 'file_timestamp' || sortColumn === 'created_at') {
-                valueA = new Date(valueA || 0).getTime();
-                valueB = new Date(valueB || 0).getTime();
+                valueA = new Date(String(valueA ?? "")).getTime();
+                valueB = new Date(String(valueB ?? "")).getTime();
             }
             // Handle numbers
             else if (sortColumn === 'confidence' || sortColumn === 'entry_price' || sortColumn === 'target_price' || sortColumn === 'stop_price') {
-                valueA = parseFloat(valueA as any) || 0;
-                valueB = parseFloat(valueB as any) || 0;
+                valueA = parseFloat(String(valueA)) || 0;
+                valueB = parseFloat(String(valueB)) || 0;
             }
             // Handle R/R calculation
             else if (sortColumn === 'risk_reward') {
@@ -158,7 +160,7 @@ export function AISignalsPanel({ onSignalClick, className }: AISignalsPanelProps
                 valueB = parseFloat(calculateRR(b));
             }
             
-            const comparison = valueA > valueB ? 1 : valueA < valueB ? -1 : 0;
+            const comparison = compareValues(valueA, valueB);
             return sortOrder === 'asc' ? comparison : -comparison;
         });
     }, [filteredTrades, sortColumn, sortOrder]);
@@ -203,9 +205,9 @@ export function AISignalsPanel({ onSignalClick, className }: AISignalsPanelProps
                 console.error('[Quick Trade] Failed:', result.error);
                 toast.error(`Quick trade failed: ${result.error}`);
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('[Quick Trade] Error:', error);
-            toast.error(error.message || 'Unknown error occurred');
+            toast.error(errorMessage(error) || 'Unknown error occurred');
         } finally {
             // Remove from cooldown after 3 seconds
             setTimeout(() => {

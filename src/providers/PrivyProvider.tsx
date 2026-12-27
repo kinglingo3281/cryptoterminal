@@ -1,11 +1,10 @@
 'use client';
 
 import { PrivyProvider as PrivyProviderBase } from '@privy-io/react-auth';
-import { useEffect, useState } from 'react';
+import { useHydrated } from '@/hooks/useHydrated';
 
 export function PrivyProvider({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
+  const mounted = useHydrated();
 
   if (!mounted) return <>{children}</>;
 

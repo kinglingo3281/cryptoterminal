@@ -1,5 +1,6 @@
 "use client"
 
+import Image from 'next/image'
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Search, Wallet, ArrowDownToLine, ArrowRightLeft, LayoutDashboard, Zap, XCircle, Target, TrendingUp, ChevronDown, ArrowUpDown } from "lucide-react"
@@ -118,7 +119,7 @@ export function Header() {
                 <div className="flex items-center gap-8">
                     <Link href="/" className="flex items-center gap-2">
                         <div className="relative h-8 w-20">
-                            <img src="/globe.svg" alt="Logo" className="absolute top-1/2 -translate-y-1/2 left-0 h-20 w-auto max-w-none" />
+                            <Image unoptimized width={32} height={32} src="/globe.svg" alt="Logo" className="absolute top-1/2 -translate-y-1/2 left-0 h-20 w-auto max-w-none" />
                         </div>
                     </Link>
 

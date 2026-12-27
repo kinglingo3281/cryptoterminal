@@ -1,3 +1,4 @@
+import { errorMessage } from '@/utils/errorMessage'
 /**
  * Bot API - Check Command Status
  * GET /api/bot/command/[id] - Check status of a command
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
-): Promise<NextResponse<BotApiResponse<any>>> {
+): Promise<NextResponse<BotApiResponse<unknown>>> {
   try {
     // Validate bot token
     const authHeader = request.headers.get('authorization')
@@ -63,16 +64,16 @@ export async function GET(
       }
     })
     
-  } catch (error: any) {
+  } catch (error) {
     console.error('[Bot API] GET /command/[id] error:', error)
     
     let statusCode = 500
-    if (error.message.includes('Authorization') || error.message.includes('token')) {
+    if (errorMessage(error).includes('Authorization') || errorMessage(error).includes('token')) {
       statusCode = 401
     }
     
     return NextResponse.json(
-      { success: false, error: error.message || 'Internal server error' },
+      { success: false, error: errorMessage(error) || 'Internal server error' },
       { status: statusCode }
     )
   }

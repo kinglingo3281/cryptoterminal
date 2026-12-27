@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState } from "react"
 import { Modal } from "@/components/ui/Modal"
@@ -29,8 +30,8 @@ export function WithdrawModal({ isOpen, onClose, onWithdraw, isProcessing }: Wit
       await onWithdraw(amountNum)
       setAmount("")
       onClose()
-    } catch (err: any) {
-      setError(err.message || "Withdrawal failed")
+    } catch (err) {
+      setError(errorMessage(err) || "Withdrawal failed")
     }
   }
 

@@ -1,4 +1,5 @@
 "use client"
+import { errorMessage } from '@/utils/errorMessage'
 
 import { useState } from "react"
 import { Modal } from "@/components/ui/Modal"
@@ -76,8 +77,8 @@ export function ChaseSettingsModal({ isOpen, onClose, order, onConfirm }: ChaseS
       
       await onConfirm(settings)
       onClose()
-    } catch (error: any) {
-      toast.error(error.message)
+    } catch (error) {
+      toast.error(errorMessage(error))
     } finally {
       setIsProcessing(false)
     }

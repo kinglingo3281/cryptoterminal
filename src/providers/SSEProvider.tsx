@@ -72,7 +72,7 @@ export function SSEProvider({ children }: { children: ReactNode }) {
             });
         };
 
-        const handleStateChange = (payload: any) => {
+        const handleStateChange = (payload: {state:string}) => {
             // console.log('[🌍 PROVIDER] Connection state changed:', payload.state);
             setData(prev => ({
                 ...prev,

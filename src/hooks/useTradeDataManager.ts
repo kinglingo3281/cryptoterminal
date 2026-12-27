@@ -12,6 +12,13 @@ export interface TradeSignal {
     stop_price: number;
     confidence: number;
     reward_risk?: number;
+    current_price?: number; tp_pct?: number; sl_pct?: number; tp_range?: string;
+    overall_cascade_probability?: number; cascade_levels?: unknown; cascade_reasoning?: string;
+    dominant_bias?: string; bias_score?: number; bias_confidence?: number;
+    supporting_indicators?: unknown; trigger_reason?: string;
+    evflow_signal?: string; evflow_score?: number; smart_dumb_signal?: string; smart_dumb_score?: number;
+    volume_24h?: number; liquidity_score?: number; liquidity_rating?: string;
+    recommended_size?: number; max_leverage?: number;
     signal_type?: string;
     strategy?: 'liquidation_continuation' | 'liquidation_reversal';
     entry_mode?: 'passive_limit' | 'breakout_candidate';

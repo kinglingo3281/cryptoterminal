@@ -1,5 +1,6 @@
 "use client"
 
+import { useHydrated } from '@/hooks/useHydrated'
 import { useState, useRef, useEffect, useMemo, memo } from "react"
 import { cn } from "@/lib/utils";
 import { Book, ArrowUpDown, ChevronDown } from "lucide-react";
@@ -18,40 +19,6 @@ const DEFAULT_DEPTH = 10;
 const DEPTH_STORAGE_KEY = 'orderbook-depth';
 
 // Mock Data
-const ASKS_DATA = [
-    { price: 27.395, size: 2.05, total: 11.25 },
-    { price: 27.390, size: 736.37, total: 9.20 },
-    { price: 27.385, size: 327.18, total: 8.47 },
-    { price: 27.380, size: 747.09, total: 8.14 },
-    { price: 27.375, size: 1.22, total: 7.39 },
-    { price: 27.370, size: 1.04, total: 6.17 },
-    { price: 27.365, size: 1.55, total: 5.13 },
-    { price: 27.360, size: 788.91, total: 3.57 },
-    { price: 27.355, size: 1.33, total: 2.78 },
-    { price: 27.350, size: 1.06, total: 1.46 },
-    { price: 27.345, size: 332.90, total: 399.34 },
-    { price: 27.340, size: 59.67, total: 66.44 },
-    { price: 27.335, size: 6.77, total: 6.77 },
-    { price: 27.330, size: 5.0, total: 5.0 },
-    { price: 27.325, size: 10.0, total: 15.0 },
-];
-
-const BIDS_DATA = [
-    { price: 27.330, size: 1.01, total: 1.01 },
-    { price: 27.320, size: 755.54, total: 1.76 },
-    { price: 27.315, size: 1.43, total: 3.19 },
-    { price: 27.310, size: 1.41, total: 4.60 },
-    { price: 27.305, size: 1.77, total: 6.37 },
-    { price: 27.300, size: 1.53, total: 7.90 },
-    { price: 27.295, size: 1.43, total: 9.33 },
-    { price: 27.290, size: 905.65, total: 10.23 },
-    { price: 27.285, size: 2.59, total: 12.82 },
-    { price: 27.280, size: 1.43, total: 14.25 },
-    { price: 27.275, size: 2.04, total: 16.28 },
-    { price: 27.270, size: 1.11, total: 17.40 },
-    { price: 27.265, size: 5.0, total: 22.4 },
-    { price: 27.260, size: 10.0, total: 32.4 },
-];
 
 interface OrderBookProps {
     isExpanded: boolean;
@@ -126,7 +93,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
     const apiCoin = coin || selectedAsset;
     const setSelectedPrice = useOrderbookPriceStore(s => s.setSelectedPrice);
     // Prevent hydration mismatch by only rendering after client mount
-    const [isMounted, setIsMounted] = useState(false);
+    const isMounted = useHydrated();
     
     // Initialize depth from localStorage synchronously (prevents hydration mismatch and race conditions)
     const [depth, setDepth] = useState(() => {
@@ -157,12 +124,6 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
     const [recentTrades, setRecentTrades] = useState<{ price: string; size: string; side: string; time: number }[]>([])
     const MAX_TRADES = 50
 
-    // Set mounted after hydration
-    useEffect(() => {
-        setIsMounted(true);
-    }, []);
-
-    // Batched Order Book State (reduces re-renders)
     const [orderbookState, setOrderbookState] = useState({
         asks: [] as { price: number; size: number; total: number }[],
         bids: [] as { price: number; size: number; total: number }[],
@@ -182,7 +143,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
     
     // RAF throttling for smoother updates (max 60fps)
     const rafRef = useRef<number | null>(null);
-    const pendingUpdateRef = useRef<any>(null);
+    const pendingUpdateRef = useRef<import('@/types/exchange').Book | null>(null);
 
     // Load Asset Metadata on mount and asset change
     useEffect(() => {
@@ -191,7 +152,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
                 const decimals = await hyperliquid.getAssetDecimals(selectedAsset);
                 setAssetDecimals(decimals);
                 // console.log(`[OrderBook] Loaded decimals for ${selectedAsset}:`, decimals);
-            } catch (error) {
+            } catch {
                 console.warn(`[OrderBook] Failed to load decimals for ${selectedAsset}, using defaults`);
             }
         };
@@ -210,14 +171,16 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
     useEffect(() => {
         if (viewMode !== 'trades') return
 
-        let subscription: any = null
+        let active = true
+        let subscription: import('@/types/exchange').Feed | null | undefined = null
         const startSub = async () => {
             try {
                 await hyperliquid.initWebSocket()
-                subscription = await hyperliquid.subscribeToTrades(apiCoin, (trades: any) => {
-                    if (!Array.isArray(trades)) return
+                if (!active) return
+                subscription = await hyperliquid.subscribeToTrades(apiCoin, (trades) => {
+                    if (!active || !Array.isArray(trades)) return
                     setRecentTrades(prev => {
-                        const newTrades = trades.map((t: any) => ({
+                        const newTrades = trades.map((t) => ({
                             price: t.px,
                             size: t.sz,
                             side: t.side,
@@ -227,26 +190,30 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
                         return merged.slice(0, MAX_TRADES)
                     })
                 })
+                if (!active) await subscription?.unsubscribe()
             } catch (e) {
                 console.warn('[OrderBook] Failed to subscribe to trades:', e)
             }
         }
-        setRecentTrades([])
+        const frame = requestAnimationFrame(() => setRecentTrades([]))
         startSub()
         return () => {
+            active = false
+            cancelAnimationFrame(frame)
             if (subscription && typeof subscription.unsubscribe === 'function') {
                 subscription.unsubscribe()
-            } else if (typeof subscription === 'function') {
-                subscription()
+
             }
         }
     }, [apiCoin, viewMode])
 
     // Live Data Subscription (L2 orderbook)
     useEffect(() => {
-        const handleData = (data: any) => {
+        let active = true
+        let feed: import('@/types/exchange').Feed | undefined
+        const handleData = (data: import('@/types/exchange').Book) => {
             // Guard: Ignore data for previous assets
-            if (data.coin !== coinRef.current) return;
+            if (!active || data.coin !== coinRef.current) return;
 
             const levels = data.levels;
             if (!levels) return;
@@ -269,7 +236,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
                 // Process Bids (levels[0])
                 const rawBids = levels[0] || [];
                 let bidTotal = 0;
-                const processedBids = rawBids.map((b: any) => {
+                const processedBids = rawBids.map((b) => {
                     const size = parseFloat(b.sz);
                     const price = parseFloat(b.px);
                     bidTotal += size;
@@ -279,7 +246,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
                 // Process Asks (levels[1])
                 const rawAsks = levels[1] || [];
                 let askTotal = 0;
-                const processedAsks = rawAsks.map((a: any) => {
+                const processedAsks = rawAsks.map((a) => {
                     const size = parseFloat(a.sz);
                     const price = parseFloat(a.px);
                     askTotal += size;
@@ -307,7 +274,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
                 
                 // Reduce console spam - only log every 10th update
                 if (Math.random() < 0.1) {
-                    const spreadPct = ((currentSpread / currentMidPrice) * 100).toFixed(4) + '%';
+
                     // console.log('[OrderBook] Spread calc:', { bestBid: currentBestBid, bestAsk: currentBestAsk, spread: currentSpread, spreadPct, midPrice: currentMidPrice });
                 }
                 
@@ -317,12 +284,16 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
 
         const initSub = async () => {
             await hyperliquid.initWebSocket();
-            await hyperliquid.subscribeToL2(apiCoin, handleData);
+            if (!active) return
+            feed = await hyperliquid.subscribeToL2(apiCoin, handleData);
+            if (!active) await feed?.unsubscribe()
         };
 
-        initSub();
+        void initSub().catch(err => console.warn('Order book subscription failed', err));
 
         return () => {
+            active = false
+            void feed?.unsubscribe()
             // Cleanup RAF on unmount
             if (rafRef.current !== null) {
                 cancelAnimationFrame(rafRef.current);
