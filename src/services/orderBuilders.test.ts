@@ -44,3 +44,10 @@ describe('invalid numeric input', () => {
         await expect(invalid.buildSDKOrder({...input, orderType:'market'})).rejects.toThrow(/price/i)
     })
 })
+
+it('rejects empty spot batches and invalid protective prices', async () => {
+    await expect(builder.buildSDKOrder({ ...input, asset: '@1', price: null })).rejects.toThrow(/price/i)
+    await expect(builder.buildSDKOrder({ ...input, tpPrice: NaN })).rejects.toThrow(/profit/i)
+    await expect(builder.buildSDKOrder({ ...input, slPrice: Infinity })).rejects.toThrow(/stop/i)
+    await expect(builder.buildSDKOrder({ ...input, price: NaN })).rejects.toThrow(/price/i)
+})

@@ -29,17 +29,17 @@ export function validateOrderData(orderData: OrderData): { isValid: boolean; err
         const hasValidPrice = orderData.price && Number.isFinite(orderData.price) && orderData.price > 0
         const hasTpSlOrders = orderData.tpslEnabled && (orderData.tpPrice || orderData.slPrice)
         
-        if (!hasValidPrice && !hasTpSlOrders) {
+        if (!hasValidPrice && (!hasTpSlOrders || orderData.asset?.startsWith('@') || orderData.price != null)) {
             errors.push('Price required for limit orders')
         }
     }
 
     // TP/SL validation
     if (orderData.tpslEnabled) {
-        if (orderData.tpPrice && orderData.tpPrice <= 0) {
+        if (orderData.tpPrice != null && (!Number.isFinite(orderData.tpPrice) || orderData.tpPrice <= 0)) {
             errors.push('Take profit price must be positive')
         }
-        if (orderData.slPrice && orderData.slPrice <= 0) {
+        if (orderData.slPrice != null && (!Number.isFinite(orderData.slPrice) || orderData.slPrice <= 0)) {
             errors.push('Stop loss price must be positive')
         }
         if (!orderData.tpPrice && !orderData.slPrice) {

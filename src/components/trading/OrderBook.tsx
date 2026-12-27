@@ -88,7 +88,17 @@ const OrderBookRow = memo<{
 
 OrderBookRow.displayName = 'OrderBookRow';
 
-export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', coin, displayName }: OrderBookProps) {
+export function OrderBook(props: OrderBookProps) {
+    const [viewMode, setViewMode] = useState<'orderbook' | 'trades'>('orderbook')
+    return <InstrumentBook key={props.coin || props.selectedAsset || 'HYPE'} {...props}
+        viewMode={viewMode} setViewMode={setViewMode} />
+}
+
+function InstrumentBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', coin, displayName,
+    viewMode, setViewMode }: OrderBookProps & {
+        viewMode: 'orderbook' | 'trades'
+        setViewMode: (mode: 'orderbook' | 'trades') => void
+    }) {
     // API-facing coin for subscriptions (falls back to selectedAsset for perps where they're the same)
     const apiCoin = coin || selectedAsset;
     const setSelectedPrice = useOrderbookPriceStore(s => s.setSelectedPrice);
@@ -118,7 +128,6 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
     const depthDropdownRef = useRef<HTMLDivElement>(null)
 
     // View mode: orderbook or trades
-    const [viewMode, setViewMode] = useState<'orderbook' | 'trades'>('orderbook')
 
     // Recent trades state
     const [recentTrades, setRecentTrades] = useState<{ price: string; size: string; side: string; time: number }[]>([])
@@ -195,13 +204,11 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
                 console.warn('[OrderBook] Failed to subscribe to trades:', e)
             }
         }
-        const frame = requestAnimationFrame(() => setRecentTrades([]))
         startSub()
         return () => {
             active = false
-            cancelAnimationFrame(frame)
             if (subscription && typeof subscription.unsubscribe === 'function') {
-                subscription.unsubscribe()
+                void subscription.unsubscribe().catch(console.warn)
 
             }
         }
@@ -272,12 +279,6 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
                     midPrice: currentMidPrice
                 });
                 
-                // Reduce console spam - only log every 10th update
-                if (Math.random() < 0.1) {
-
-                    // console.log('[OrderBook] Spread calc:', { bestBid: currentBestBid, bestAsk: currentBestAsk, spread: currentSpread, spreadPct, midPrice: currentMidPrice });
-                }
-                
                 rafRef.current = null;
             });
         };
@@ -293,7 +294,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
 
         return () => {
             active = false
-            void feed?.unsubscribe()
+            void feed?.unsubscribe().catch(console.warn)
             // Cleanup RAF on unmount
             if (rafRef.current !== null) {
                 cancelAnimationFrame(rafRef.current);
@@ -365,7 +366,7 @@ export function OrderBook({ isExpanded, onToggleExpand, selectedAsset = 'HYPE', 
             <div className="flex items-center justify-center px-2 py-1.5 border-b border-border">
                 <div className="flex bg-secondary/50 rounded-md p-0.5 w-full">
                     <button
-                        onClick={() => setViewMode('orderbook')}
+                        onClick={() => { setViewMode('orderbook'); setRecentTrades([]) }}
                         className={cn(
                             "flex-1 p-1.5 rounded transition-colors flex items-center justify-center gap-1.5 text-[10px] font-semibold",
                             viewMode === 'orderbook' ? "bg-muted/50 text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted"
